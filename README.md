@@ -1,6 +1,6 @@
 # Quick Wash
 
-Website pemesanan cuci sepatu dengan frontend HTML/CSS/JavaScript dan API Node.js + MySQL. Akun, sesi, pesanan, ulasan, dan klaim disimpan di database MySQL. Pelanggan hanya dapat melihat pesanan sendiri; staf/admin mendapat akses terpisah.
+Website pemesanan cuci sepatu dengan frontend HTML/CSS/JavaScript dan API Node.js + MySQL. Akun, sesi, pesanan, ulasan, klaim, layanan, dan foto kondisi sepatu disimpan di database MySQL. Pelanggan hanya dapat melihat pesanan sendiri; staf/admin mendapat akses terpisah.
 
 ## Jalankan lokal di Windows
 
@@ -31,6 +31,19 @@ Proyek ini sudah memiliki `package.json`; tidak perlu menjalankan `npm init -y`.
    ```
 
 5. Buka `http://localhost:3000`. Pilih **Setup admin awal** dan masukkan `INITIAL_ADMIN_TOKEN`. Setelah admin berhasil dibuat, hapus token itu dari environment.
+6. Masuk sebagai admin untuk membuka panel admin. Admin dapat mengedit, membatalkan, atau menghapus pesanan; meninjau klaim; mengaktifkan/menonaktifkan pelanggan dan staf; mengelola layanan; mengubah informasi usaha; melihat dashboard/laporan; dan mengunggah foto sebelum/sesudah.
+7. Pelanggan masuk ke akunnya dan membuka **Pesanan saya** untuk melihat status semua pesanan miliknya. Tombol **Perbarui status** mengambil status terbaru dari server; staf/admin harus memajukan status pesanan dari tab **Pesanan**.
+
+Navigasi pelanggan dan admin ditampilkan terpisah berdasarkan peran. Admin langsung diarahkan ke panel pengelolaan, sedangkan pelanggan melihat halaman layanan, pemesanan, dan pelacakan.
+
+Foto sebelum/sesudah menerima JPEG, PNG, atau WebP hingga 3 MB per foto dan disimpan sebagai BLOB di MySQL. Periksa batas penyimpanan database jika memasukkan banyak foto. Pelanggan hanya dapat melihat foto pada pesanan miliknya; unggahan hanya untuk admin/staf.
+Penghapusan pesanan bersifat permanen dan menghapus foto pesanan terkait. Menonaktifkan akun tidak menghapus data pelanggan atau riwayat pesanan. `npm run setup-db` dan server akan menambahkan kolom/tabel admin yang baru ke database yang sudah ada.
+
+### Login Google (opsional)
+
+Login Google aktif hanya setelah OAuth dikonfigurasi. Di Google Cloud Console, buat OAuth Client ID jenis **Web application**, tambahkan `http://localhost:3000/api/auth/google/callback` sebagai **Authorized redirect URI**, lalu isi `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, dan `GOOGLE_REDIRECT_URI` pada `.env`. Nilai `GOOGLE_REDIRECT_URI` harus sama persis dengan URI di Google Cloud Console. Untuk hosting, daftarkan URI callback dengan domain HTTPS aplikasi dan atur nilai yang sama pada environment hosting. Jangan bagikan atau commit client secret. Jika belum diatur, tombol Google akan tetap nonaktif. Akun hanya dapat masuk dengan email Google terverifikasi; email yang cocok akan menghubungkan akun yang sudah ada, dan akun baru akan dibuat sebagai pelanggan.
+
+Nomor WhatsApp usaha diatur dari **Panel admin → Pengaturan toko → Nomor kontak / WhatsApp**. Pelanggan melihat tautan **WhatsApp admin** setelah masuk. Format yang disarankan adalah `628...` atau `+62...`; nomor lokal `08...` juga otomatis diubah ke format internasional untuk tautan WhatsApp. Nomor awal Quick Wash disetel ke `6282218867729`.
 
 ## Database dan aplikasi online (free-tier)
 
@@ -48,11 +61,12 @@ Jangan bagikan kredensial database, password, atau token di GitHub maupun chat. 
 
 - Pelanggan dapat mendaftar dan masuk.
 - Admin pertama dibuat memakai token setup sementara dari server.
-- Admin membuat undangan staf sekali pakai dari menu **Kelola pesanan**.
+- Admin membuat undangan staf sekali pakai dari tab **Pesanan**, serta dapat mengaktifkan atau menonaktifkan akun staf.
+- Tab **Pengaturan toko** mengatur nama, kontak, alamat workshop, dan jadwal jemput yang ditampilkan aplikasi.
 - Password di-hash, sesi disimpan di tabel `user_sessions`, dan cookie sesi dilindungi `HttpOnly` serta `Secure` saat production.
 
 ## Catatan operasional
 
-- QRIS/e-wallet/transfer masih simulasi; tidak ada transaksi uang nyata.
-- Verifikasi email, pemulihan kata sandi, unggah foto, notifikasi kurir, biaya/radius jemput, alamat workshop, dan kebijakan garansi masih perlu integrasi/konfigurasi.
-- Harga layanan ada di `lib/domain.js` dan `js/app.js`; sesuaikan keduanya.
+- QRIS/e-wallet/transfer masih simulasi; laporan menampilkan nilai pesanan, bukan pendapatan pembayaran nyata.
+- Verifikasi email, pemulihan kata sandi, notifikasi kurir, biaya/radius jemput, alamat workshop, dan kebijakan garansi masih perlu integrasi/konfigurasi.
+- Layanan awal dibuat dari `schema.sql`; harga dapat diubah admin pada menu **Layanan**.

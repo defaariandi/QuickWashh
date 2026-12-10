@@ -2,7 +2,9 @@ CREATE TABLE IF NOT EXISTS users (
   id VARCHAR(36) NOT NULL PRIMARY KEY,
   email VARCHAR(254) NOT NULL UNIQUE,
   password_hash VARCHAR(60) NOT NULL,
+  google_sub VARCHAR(255) NULL UNIQUE,
   role ENUM('customer', 'staff', 'admin') NOT NULL,
+  active BOOLEAN NOT NULL DEFAULT TRUE,
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -22,7 +24,7 @@ CREATE TABLE IF NOT EXISTS invitations (
 CREATE TABLE IF NOT EXISTS orders (
   code VARCHAR(20) NOT NULL PRIMARY KEY,
   user_id VARCHAR(36) NOT NULL,
-  service ENUM('fast', 'deep', 'repaint') NOT NULL,
+  service VARCHAR(20) NOT NULL,
   material ENUM('Canvas', 'Kulit', 'Suede', 'Mesh / Knit', 'Lainnya') NOT NULL,
   qty TINYINT UNSIGNED NOT NULL,
   address VARCHAR(400) NOT NULL,
@@ -36,6 +38,8 @@ CREATE TABLE IF NOT EXISTS orders (
   rating TINYINT UNSIGNED NOT NULL DEFAULT 0,
   review TEXT NOT NULL,
   claim TEXT NOT NULL,
+  claim_status ENUM('none', 'pending', 'resolved', 'rejected') NOT NULL DEFAULT 'none',
+  cancelled_at DATETIME(3) NULL,
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   CONSTRAINT orders_user_fk
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT,
@@ -44,6 +48,50 @@ CREATE TABLE IF NOT EXISTS orders (
   CHECK (total > 0),
   CHECK (stage BETWEEN 0 AND 3),
   CHECK (rating BETWEEN 0 AND 5)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS services (
+  id VARCHAR(20) NOT NULL PRIMARY KEY,
+  name VARCHAR(80) NOT NULL,
+  description VARCHAR(255) NOT NULL,
+  price INT UNSIGNED NOT NULL,
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+    ON UPDATE CURRENT_TIMESTAMP(3),
+  CHECK (price > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT IGNORE INTO services (id, name, description, price) VALUES
+  ('fast', 'Fast Clean', 'Cuci permukaan dan sol, selesai 1 hari.', 25000),
+  ('deep', 'Deep Clean', 'Cuci menyeluruh bagian dalam dan luar.', 45000),
+  ('repaint', 'Repaint & Repair', 'Pengecatan ulang dan perbaikan ringan.', 85000);
+
+CREATE TABLE IF NOT EXISTS app_settings (
+  setting_key VARCHAR(40) NOT NULL PRIMARY KEY,
+  setting_value VARCHAR(500) NOT NULL,
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+    ON UPDATE CURRENT_TIMESTAMP(3)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT IGNORE INTO app_settings (setting_key, setting_value) VALUES
+  ('shop_name', 'Quick Wash'),
+  ('contact_phone', '6282218867729'),
+  ('workshop_address', ''),
+  ('pickup_schedule', '');
+
+CREATE TABLE IF NOT EXISTS order_photos (
+  order_code VARCHAR(20) NOT NULL,
+  photo_type ENUM('before', 'after') NOT NULL,
+  content_type ENUM('image/jpeg', 'image/png', 'image/webp') NOT NULL,
+  image_data MEDIUMBLOB NOT NULL,
+  uploaded_by VARCHAR(36) NOT NULL,
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+    ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (order_code, photo_type),
+  CONSTRAINT order_photos_order_fk
+    FOREIGN KEY (order_code) REFERENCES orders(code) ON DELETE CASCADE,
+  CONSTRAINT order_photos_uploader_fk
+    FOREIGN KEY (uploaded_by) REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS user_sessions (
