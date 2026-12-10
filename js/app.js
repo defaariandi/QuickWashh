@@ -24,17 +24,26 @@
   let authMode = 'login';
 
   async function api(url, options = {}) {
-    const response = await fetch(url, {
-      credentials: 'same-origin',
-      ...options,
-      headers: {
-        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-        ...(options.headers || {})
-      }
-    });
+    let response;
+    try {
+      response = await fetch(url, {
+        credentials: 'same-origin',
+        ...options,
+        headers: {
+          ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+          ...(options.headers || {})
+        }
+      });
+    } catch {
+      throw new Error('Backend tidak dapat dihubungi. Jalankan server Node.js atau buka URL Render, bukan file lokal/Live Server.');
+    }
+    const contentType = response.headers.get('content-type') || '';
+    if (!contentType.toLowerCase().includes('application/json')) {
+      throw new Error('Alamat ini hanya menyajikan halaman statis. GitHub Pages/Live Server tidak menjalankan login atau database; deploy backend ke Render dan buka URL onrender.com.');
+    }
     let data;
     try { data = await response.json(); }
-    catch { throw new Error('Respons server tidak dapat dibaca.'); }
+    catch { throw new Error('Respons API tidak valid. Periksa status backend di Render.'); }
     if (!response.ok) throw new Error(data.error || 'Permintaan gagal.');
     return data;
   }

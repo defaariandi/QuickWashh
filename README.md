@@ -45,6 +45,8 @@ Paket gratis memiliki batas penggunaan dan dapat berubah sewaktu-waktu; layanan 
 
 ## GitHub
 
+GitHub menyimpan source code saja. **Jangan buka aplikasi melalui GitHub Pages atau Live Server**: keduanya hanya menyajikan file statis dan tidak menjalankan API login/PostgreSQL. Jika halaman menampilkan pesan bahwa backend tidak aktif, buka URL Render setelah deploy sesuai bagian di atas.
+
 Repo dipilih privat. Buat repo kosong bernama `quick-wash` di akun GitHub Anda, lalu dari folder proyek:
 
 ```powershell
