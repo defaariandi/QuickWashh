@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: quick-wash
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/auth/me
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: BUSINESS_TIME_ZONE
+        value: Asia/Jakarta
+      - key: DATABASE_URL
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: INITIAL_ADMIN_TOKEN
+        generateValue: true

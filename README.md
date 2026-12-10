@@ -30,15 +30,18 @@ npm start
 
 Buka `http://localhost:3000`. Pada login pertama pilih **Setup admin awal** dan masukkan `INITIAL_ADMIN_TOKEN`; setelah admin berhasil dibuat, hapus variabel tersebut dari environment dan restart server. Admin dapat membuat undangan staf dari menu **Kelola pesanan**.
 
-## Deploy online (Render + PostgreSQL)
+## Deploy online gratis (Render + Neon PostgreSQL)
 
-1. Buat database PostgreSQL dan web service Node.js di Render. Hubungkan repo GitHub privat ini, gunakan build command `npm install` dan start command `npm start`.
-2. Set `DATABASE_URL` ke **internal database URL** Render, `NODE_ENV=production`, `SESSION_SECRET` dengan nilai acak minimal 32 karakter, `INITIAL_ADMIN_TOKEN` dengan token acak sementara, dan `BUSINESS_TIME_ZONE=Asia/Jakarta`.
-3. Schema dan tabel sesi dibuat otomatis saat server mulai. Pastikan database memberi izin membuat tabel.
-4. Buka URL web service, buat admin pertama lewat **Setup admin awal**, lalu hapus `INITIAL_ADMIN_TOKEN` dari environment hosting dan restart service.
-5. Untuk staf berikutnya, admin membuat token undangan di dashboard. Bagikan token itu secara privat; token hanya dapat dipakai sekali dan kedaluwarsa dalam 7 hari.
+Repo berisi Blueprint Render pada `render.yaml`. Untuk menerbitkan URL website:
 
-Jika hosting berada di belakang proxy HTTPS, cookie sesi akan memakai Secure. Gunakan hanya satu web service untuk aplikasi sederhana ini kecuali konfigurasi PostgreSQL dan sesi sudah disesuaikan untuk skala multi-instance.
+1. Buat database PostgreSQL pada paket gratis di Neon dan salin connection string (pastikan memakai TLS/`sslmode=require`).
+2. Masuk ke akun Render, lalu buka [Deploy Quick Wash ke Render](https://render.com/deploy?repo=https://github.com/defaariandi/QuickWashh).
+3. Saat diminta, isi `DATABASE_URL` dengan connection string Neon. Blueprint mengatur web service gratis, zona waktu, dan secret acak untuk sesi serta setup admin.
+4. Tunggu deploy sukses, lalu buka URL `onrender.com` yang muncul pada halaman service. Schema database dibuat otomatis saat server mulai.
+5. Pada URL tersebut pilih **Setup admin awal** dan gunakan nilai `INITIAL_ADMIN_TOKEN` dari Environment di Render. Setelah admin berhasil dibuat, hapus `INITIAL_ADMIN_TOKEN` dari Environment lalu restart service.
+6. Admin dapat membuat undangan staf dari menu **Kelola pesanan**.
+
+Paket gratis memiliki batas penggunaan dan dapat berubah sewaktu-waktu; layanan Render gratis juga dapat tidur saat tidak digunakan, sehingga kunjungan pertama mungkin lambat. Database dan aplikasi berada di akun hosting Anda. Jangan tempel connection string atau secret ke chat/GitHub.
 
 ## GitHub
 
