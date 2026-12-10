@@ -20,10 +20,6 @@ const MAX_ORDER_PHOTO_BYTES = 3 * 1024 * 1024;
 const ORDER_PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const SESSION_SECRET = process.env.SESSION_SECRET;
 const INITIAL_ADMIN_TOKEN = process.env.INITIAL_ADMIN_TOKEN;
-const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '';
-const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || '';
-const GOOGLE_REDIRECT_URI = process.env.GOOGLE_REDIRECT_URI || '';
-const GOOGLE_OAUTH_CONFIGURED = Boolean(GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET && GOOGLE_REDIRECT_URI);
 const DB_HOST = process.env.DB_HOST;
 const DB_USER = process.env.DB_USER;
 const DB_NAME = process.env.DB_NAME;
@@ -247,169 +243,6 @@ app.get('/api/auth/me', (req, res) => {
       res.status(500).json({ error: 'Sesi tidak dapat diperiksa.' });
     });
 });
-
-app.get('/api/auth/providers', (req, res) => {
-  res.json({ google: GOOGLE_OAUTH_CONFIGURED });
-});
-
-app.get('/api/auth/google', (req, res, next) => {
-  if (!GOOGLE_OAUTH_CONFIGURED) return res.redirect('/?auth_error=google_not_configured');
-  const state = crypto.randomBytes(32).toString('base64url');
-  req.session.googleOAuthState = state;
-  req.session.save(error => {
-    if (error) return next(error);
-    const authorizeUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
-    authorizeUrl.search = new URLSearchParams({
-      client_id: GOOGLE_CLIENT_ID,
-      redirect_uri: GOOGLE_REDIRECT_URI,
-      response_type: 'code',
-      scope: 'openid email profile',
-      state,
-      include_granted_scopes: 'true'
-    }).toString();
-    res.redirect(authorizeUrl.toString());
-  });
-});
-
-app.get('/api/auth/google/callback', asyncRoute(async (req, res) => {
-  const state = typeof req.query.state === 'string' ? req.query.state : '';
-  const expectedState = req.session.googleOAuthState;
-  delete req.session.googleOAuthState;
-  const suppliedState = Buffer.from(state);
-  const storedState = Buffer.from(typeof expectedState === 'string' ? expectedState : '');
-  if (!storedState.length || suppliedState.length !== storedState.length ||
-      !crypto.timingSafeEqual(suppliedState, storedState)) {
-    return res.redirect('/?auth_error=google_state');
-  }
-  if (typeof req.query.error === 'string') {
-    return res.redirect('/?auth_error=google_cancelled');
-  }
-  const code = typeof req.query.code === 'string' ? req.query.code : '';
-  if (!code || !GOOGLE_OAUTH_CONFIGURED) {
-    return res.redirect('/?auth_error=google_not_configured');
-  }
-
-  let tokenResponse;
-  try {
-    tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        code,
-        client_id: GOOGLE_CLIENT_ID,
-        client_secret: GOOGLE_CLIENT_SECRET,
-        redirect_uri: GOOGLE_REDIRECT_URI,
-        grant_type: 'authorization_code'
-      })
-    });
-  } catch (error) {
-    console.error('Google OAuth token request failed:', error);
-    return res.redirect('/?auth_error=google_unavailable');
-  }
-  if (!tokenResponse.ok) return res.redirect('/?auth_error=google_exchange');
-  let tokenData;
-  try {
-    tokenData = await tokenResponse.json();
-  } catch {
-    return res.redirect('/?auth_error=google_exchange');
-  }
-  if (typeof tokenData.access_token !== 'string' || !tokenData.access_token) {
-    return res.redirect('/?auth_error=google_exchange');
-  }
-
-  let profileResponse;
-  try {
-    profileResponse = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
-      headers: { Authorization: `Bearer ${tokenData.access_token}` }
-    });
-  } catch (error) {
-    console.error('Google user info request failed:', error);
-    return res.redirect('/?auth_error=google_unavailable');
-  }
-  if (!profileResponse.ok) return res.redirect('/?auth_error=google_profile');
-  let profile;
-  try {
-    profile = await profileResponse.json();
-  } catch {
-    return res.redirect('/?auth_error=google_profile');
-  }
-  const googleSub = typeof profile.sub === 'string' ? profile.sub : '';
-  const email = normalizeEmail(profile.email);
-  if (!googleSub || googleSub.length > 255 || !EMAIL_PATTERN.test(email) ||
-      profile.email_verified !== true) {
-    return res.redirect('/?auth_error=google_unverified');
-  }
-
-  const [linkedRows] = await db.execute(
-    'SELECT id, email, role, active, google_sub FROM users WHERE google_sub = ?',
-    [googleSub]
-  );
-  let account = linkedRows[0] || null;
-  if (!account) {
-    const [emailRows] = await db.execute(
-      'SELECT id, email, role, active, google_sub FROM users WHERE email = ?',
-      [email]
-    );
-    account = emailRows[0] || null;
-  }
-  if (account && !Boolean(account.active)) {
-    return res.redirect('/?auth_error=account_disabled');
-  }
-  if (account && account.google_sub && account.google_sub !== googleSub) {
-    return res.redirect('/?auth_error=google_account_conflict');
-  }
-
-  let user;
-  if (account) {
-    if (!account.google_sub) {
-      try {
-        const [result] = await db.execute(
-          'UPDATE users SET google_sub = ? WHERE id = ? AND google_sub IS NULL',
-          [googleSub, account.id]
-        );
-        if (!result.affectedRows) {
-          const [currentRows] = await db.execute(
-            'SELECT id, email, role, active, google_sub FROM users WHERE id = ?',
-            [account.id]
-          );
-          const currentAccount = currentRows[0];
-          if (!currentAccount || currentAccount.google_sub !== googleSub) {
-            return res.redirect('/?auth_error=google_account_conflict');
-          }
-          if (!Boolean(currentAccount.active)) {
-            return res.redirect('/?auth_error=account_disabled');
-          }
-          account = currentAccount;
-        }
-      } catch (error) {
-        if (isDuplicateEntry(error)) return res.redirect('/?auth_error=google_account_conflict');
-        throw error;
-      }
-    }
-    user = { id: account.id, email: account.email, role: account.role };
-  } else {
-    user = { id: crypto.randomUUID(), email, role: 'customer' };
-    const passwordHash = await bcrypt.hash(crypto.randomBytes(32).toString('base64url'), 12);
-    try {
-      await db.execute(
-        'INSERT INTO users (id, email, password_hash, google_sub, role) VALUES (?, ?, ?, ?, ?)',
-        [user.id, user.email, passwordHash, googleSub, user.role]
-      );
-    } catch (error) {
-      if (isDuplicateEntry(error)) return res.redirect('/?auth_error=google_account_conflict');
-      throw error;
-    }
-  }
-
-  req.session.regenerate(error => {
-    if (error) return res.redirect('/?auth_error=google_session');
-    req.session.user = sessionUser(user);
-    req.session.save(saveError => {
-      if (saveError) return res.redirect('/?auth_error=google_session');
-      res.redirect('/#beranda');
-    });
-  });
-}));
 
 app.post('/api/auth/register', authLimiter, asyncRoute(async (req, res) => {
   const email = normalizeEmail(req.body.email);
@@ -1028,14 +861,6 @@ async function initializeDatabase() {
   if (!userColumns.length) {
     await db.query('ALTER TABLE users ADD COLUMN active BOOLEAN NOT NULL DEFAULT TRUE');
   }
-  const [googleColumns] = await db.execute(
-    `SELECT COLUMN_NAME FROM information_schema.COLUMNS
-     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'google_sub'`
-  );
-  if (!googleColumns.length) {
-    await db.query('ALTER TABLE users ADD COLUMN google_sub VARCHAR(255) NULL UNIQUE');
-  }
-
   const [orderColumns] = await db.execute(
     `SELECT COLUMN_NAME FROM information_schema.COLUMNS
      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders'

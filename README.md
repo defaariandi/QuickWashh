@@ -39,10 +39,6 @@ Navigasi pelanggan dan admin ditampilkan terpisah berdasarkan peran. Admin langs
 Foto sebelum/sesudah menerima JPEG, PNG, atau WebP hingga 3 MB per foto dan disimpan sebagai BLOB di MySQL. Periksa batas penyimpanan database jika memasukkan banyak foto. Pelanggan hanya dapat melihat foto pada pesanan miliknya; unggahan hanya untuk admin/staf.
 Penghapusan pesanan bersifat permanen dan menghapus foto pesanan terkait. Menonaktifkan akun tidak menghapus data pelanggan atau riwayat pesanan. `npm run setup-db` dan server akan menambahkan kolom/tabel admin yang baru ke database yang sudah ada.
 
-### Login Google (opsional)
-
-Login Google aktif hanya setelah OAuth dikonfigurasi. Di Google Cloud Console, buat OAuth Client ID jenis **Web application**, tambahkan `http://localhost:3000/api/auth/google/callback` sebagai **Authorized redirect URI**, lalu isi `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, dan `GOOGLE_REDIRECT_URI` pada `.env`. Nilai `GOOGLE_REDIRECT_URI` harus sama persis dengan URI di Google Cloud Console. Untuk hosting, daftarkan URI callback dengan domain HTTPS aplikasi dan atur nilai yang sama pada environment hosting. Jangan bagikan atau commit client secret. Jika belum diatur, tombol Google akan tetap nonaktif. Akun hanya dapat masuk dengan email Google terverifikasi; email yang cocok akan menghubungkan akun yang sudah ada, dan akun baru akan dibuat sebagai pelanggan.
-
 Nomor WhatsApp usaha diatur dari **Panel admin → Pengaturan toko → Nomor kontak / WhatsApp**. Pelanggan melihat tautan **WhatsApp admin** setelah masuk. Format yang disarankan adalah `628...` atau `+62...`; nomor lokal `08...` juga otomatis diubah ke format internasional untuk tautan WhatsApp. Nomor awal Quick Wash disetel ke `6282218867729`.
 
 ## Database dan aplikasi online (free-tier)

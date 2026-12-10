@@ -994,10 +994,6 @@
     button.addEventListener('click', () => setAuthMode(button.dataset.authMode));
   });
 
-  $('#google-login-btn').addEventListener('click', () => {
-    window.location.assign('/api/auth/google');
-  });
-
   $('#auth-form').addEventListener('submit', async event => {
     event.preventDefault();
     const button = $('#auth-submit');
@@ -1057,36 +1053,6 @@
   window.addEventListener('hashchange', route);
   updateSummary();
   setAuthMode('login');
-  const googleAuthErrors = {
-    google_not_configured: 'Login Google belum dikonfigurasi oleh pengelola.',
-    google_state: 'Sesi login Google berakhir atau tidak valid. Silakan coba lagi.',
-    google_cancelled: 'Login Google dibatalkan.',
-    google_unavailable: 'Layanan Google tidak dapat dihubungi. Silakan coba lagi.',
-    google_exchange: 'Google tidak dapat memverifikasi proses login. Silakan coba lagi.',
-    google_profile: 'Informasi akun Google tidak dapat dibaca. Silakan coba lagi.',
-    google_unverified: 'Gunakan akun Google dengan email yang sudah terverifikasi.',
-    google_account_conflict: 'Akun Google sudah terhubung ke akun Quick Wash yang berbeda.',
-    account_disabled: 'Akun Quick Wash ini sedang dinonaktifkan.',
-    google_session: 'Sesi login tidak dapat dibuat. Silakan coba lagi.'
-  };
-  const authErrorCode = new URLSearchParams(location.search).get('auth_error');
-  if (authErrorCode && googleAuthErrors[authErrorCode]) {
-    $('#auth-error').textContent = googleAuthErrors[authErrorCode];
-    history.replaceState(null, '', `${location.pathname}${location.hash}`);
-  }
-  const googleButton = $('#google-login-btn');
-  const googleHint = $('#google-login-hint');
-  api('/api/auth/providers')
-    .then(({ google }) => {
-      googleButton.disabled = !google;
-      googleHint.hidden = Boolean(google);
-      if (!google) googleHint.textContent = 'Login Google belum dikonfigurasi.';
-    })
-    .catch(error => {
-      googleButton.disabled = true;
-      googleHint.hidden = false;
-      googleHint.textContent = `Status login Google tidak dapat diperiksa: ${error.message}`;
-    });
   api('/api/auth/me')
     .then(({ user }) => user ? enterApp(user) : ($('#auth-gate').hidden = false))
     .catch(error => {

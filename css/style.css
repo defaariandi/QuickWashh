@@ -127,14 +127,6 @@ textarea{min-height:80px;resize:vertical}
 .auth-modes button{font-size:.72rem;display:inline-flex;align-items:center;gap:.35rem}
 .auth-modes svg,#auth-submit svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto}
 #auth-submit{display:flex;align-items:center;justify-content:center;gap:.45rem}
-.auth-divider{display:flex;align-items:center;gap:.75rem;color:var(--muted);font-size:.78rem;margin:1rem 0}
-.auth-divider:before,.auth-divider:after{content:"";height:1px;background:var(--line);flex:1}
-.google-signin{width:100%;min-height:44px;background:#fff;color:var(--navy);border:1px solid var(--line);border-radius:8px;
-  display:flex;align-items:center;justify-content:center;gap:.65rem;font:inherit;font-weight:700;cursor:pointer}
-.google-signin:hover:not(:disabled){background:#f7fbfd;border-color:var(--teal)}
-.google-signin:disabled{cursor:not-allowed;opacity:.65}
-.google-g{font-size:1.35rem;font-weight:800;line-height:1;background:conic-gradient(from -45deg,#4285f4 0 25%,#34a853 0 50%,#fbbc05 0 75%,#ea4335 0);
-  color:transparent;background-clip:text;-webkit-background-clip:text}
 .instagram-link{display:inline-flex;align-items:center;gap:.35rem;color:#b12d72;font-size:.82rem;font-weight:700}
 .instagram-link svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .footer-instagram{color:#fff}
