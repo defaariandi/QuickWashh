@@ -1,67 +1,58 @@
 # Quick Wash
 
-Aplikasi pemesanan cuci sepatu berbasis HTML/CSS/JavaScript dengan backend Node.js dan PostgreSQL. Pengguna harus masuk untuk melewati gerbang aplikasi dan menggunakan API; pelanggan hanya dapat melihat pesanan sendiri, sedangkan staf/admin dapat mengelola status.
+Website pemesanan cuci sepatu dengan frontend HTML/CSS/JavaScript dan API Node.js + MySQL. Akun, sesi, pesanan, ulasan, dan klaim disimpan di database MySQL. Pelanggan hanya dapat melihat pesanan sendiri; staf/admin mendapat akses terpisah.
 
-## Fitur
+## Jalankan lokal di Windows
 
-- Daftar dan masuk pelanggan; kata sandi di-hash dengan bcrypt.
-- Akun staf dibuat melalui undangan satu kali dari admin.
-- Pembuatan admin pertama memakai token setup yang hanya dibaca server.
-- Sesi disimpan di PostgreSQL dan cookie memakai `HttpOnly`, `SameSite=Lax`, dan `Secure` saat production.
-- Pesanan, status, ulasan, dan klaim garansi disimpan di PostgreSQL.
-- Validasi harga, jumlah, tanggal, status, dan kepemilikan pesanan dilakukan di server.
-- Halaman admin untuk melihat pesanan dan memperbarui tahap pengerjaan.
-
-## Menjalankan lokal (Windows)
-
-Perlu Node.js 20+ dan PostgreSQL. Buat database PostgreSQL bernama `quickwash`, lalu:
+Node.js dipasang di Windows, bukan di dalam VS Code. Setelah instalasi, tutup dan buka ulang VS Code lalu cek di Terminal:
 
 ```powershell
-npm install
-Copy-Item .env.example .env
+node -v
+npm -v
 ```
 
-Isi `.env` dengan koneksi database lokal, rahasia sesi acak minimal 32 karakter, dan token setup admin awal. Jangan commit `.env`.
+Proyek ini sudah memiliki `package.json`; tidak perlu menjalankan `npm init -y`.
 
-```powershell
-npm test
-npm start
-```
+1. Buat database MySQL bernama `quickwash` (misalnya lewat XAMPP/phpMyAdmin).
+2. Dari folder proyek jalankan:
 
-Buka `http://localhost:3000`. Pada login pertama pilih **Setup admin awal** dan masukkan `INITIAL_ADMIN_TOKEN`; setelah admin berhasil dibuat, hapus variabel tersebut dari environment dan restart server. Admin dapat membuat undangan staf dari menu **Kelola pesanan**.
+   ```powershell
+   npm install
+   Copy-Item .env.example .env
+   ```
 
-## Deploy online gratis (Render + Neon PostgreSQL)
+3. Isi `.env` dengan kredensial MySQL. Untuk MySQL lokal gunakan host `localhost`, user `root`, dan port `3306`. Ganti `SESSION_SECRET` serta `INITIAL_ADMIN_TOKEN` dengan nilai acak minimal 32 karakter.
+4. Buat tabel dan jalankan aplikasi:
 
-Repo berisi Blueprint Render pada `render.yaml`. Untuk menerbitkan URL website:
+   ```powershell
+   npm run setup-db
+   npm test
+   npm start
+   ```
 
-1. Buat database PostgreSQL pada paket gratis di Neon dan salin connection string (pastikan memakai TLS/`sslmode=require`).
-2. Masuk ke akun Render, lalu buka [Deploy Quick Wash ke Render](https://render.com/deploy?repo=https://github.com/defaariandi/QuickWashh).
-3. Saat diminta, isi `DATABASE_URL` dengan connection string Neon. Blueprint mengatur web service gratis, zona waktu, dan secret acak untuk sesi serta setup admin.
-4. Tunggu deploy sukses, lalu buka URL `onrender.com` yang muncul pada halaman service. Schema database dibuat otomatis saat server mulai.
-5. Pada URL tersebut pilih **Setup admin awal** dan gunakan nilai `INITIAL_ADMIN_TOKEN` dari Environment di Render. Setelah admin berhasil dibuat, hapus `INITIAL_ADMIN_TOKEN` dari Environment lalu restart service.
-6. Admin dapat membuat undangan staf dari menu **Kelola pesanan**.
+5. Buka `http://localhost:3000`. Pilih **Setup admin awal** dan masukkan `INITIAL_ADMIN_TOKEN`. Setelah admin berhasil dibuat, hapus token itu dari environment.
 
-Paket gratis memiliki batas penggunaan dan dapat berubah sewaktu-waktu; layanan Render gratis juga dapat tidur saat tidak digunakan, sehingga kunjungan pertama mungkin lambat. Database dan aplikasi berada di akun hosting Anda. Jangan tempel connection string atau secret ke chat/GitHub.
+## Database dan aplikasi online (free-tier)
 
-## GitHub
+GitHub menyimpan kode, tetapi GitHub Pages tidak menjalankan API Node.js atau menyimpan rahasia database. Untuk demo online, repo ini menyediakan API Node.js serverless pada `api/[...path].js`.
 
-GitHub menyimpan source code saja. **Jangan buka aplikasi melalui GitHub Pages atau Live Server**: keduanya hanya menyajikan file statis dan tidak menjalankan API login/PostgreSQL. Jika halaman menampilkan pesan bahwa backend tidak aktif, buka URL Render setelah deploy sesuai bagian di atas.
+1. Buat MySQL-compatible database pada provider yang jelas menampilkan paket **$0** (misalnya TiDB Cloud Serverless jika paket gratis tersedia untuk akun/wilayah Anda). Jangan lanjut jika meminta upgrade atau menampilkan biaya.
+2. Salin kredensial database ke `.env` lokal: `DB_HOST`, `DB_USER`, `DB_PASS`, `DB_NAME`, `DB_PORT`, dan aktifkan `DB_SSL=true` jika provider mewajibkan TLS. Jalankan `npm run setup-db` satu kali untuk membuat tabel.
+3. Hubungkan repo GitHub ini ke host Node/serverless yang menyediakan paket gratis. Set environment variables yang sama di dashboard hosting, `NODE_ENV=production`, `DB_POOL_LIMIT=2`, `SESSION_SECRET`, dan `INITIAL_ADMIN_TOKEN`. Jangan gunakan GitHub Pages untuk aplikasi lengkap.
+4. Pilih paket gratis saja dan pastikan harga **$0** sebelum membuat layanan. Setelah deploy berhasil, host akan memberikan URL website. Paket gratis memiliki batas dan ketentuannya dapat berubah; beberapa paket gratis hanya untuk proyek demo/non-komersial.
+5. Buka URL hosting, buat admin pertama memakai `INITIAL_ADMIN_TOKEN`, lalu hapus token itu dari environment hosting.
 
-Repo dipilih privat. Buat repo kosong bernama `quick-wash` di akun GitHub Anda, lalu dari folder proyek:
+Jangan bagikan kredensial database, password, atau token di GitHub maupun chat. Belum ada database online yang terhubung sampai Anda membuat database dan mengisi environment variables pada provider.
 
-```powershell
-git init
-git add .
-git commit -m "Build authenticated Quick Wash app"
-git branch -M main
-git remote add origin https://github.com/USERNAME/quick-wash.git
-git push -u origin main
-```
+## Akses akun
 
-Ganti `USERNAME` dengan nama akun Anda. GitHub menyimpan kode; GitHub Pages tidak menjalankan backend Node.js atau database, jadi gunakan web service hosting di atas. Jangan pernah mengunggah password, `DATABASE_URL`, token admin, atau `.env`.
+- Pelanggan dapat mendaftar dan masuk.
+- Admin pertama dibuat memakai token setup sementara dari server.
+- Admin membuat undangan staf sekali pakai dari menu **Kelola pesanan**.
+- Password di-hash, sesi disimpan di tabel `user_sessions`, dan cookie sesi dilindungi `HttpOnly` serta `Secure` saat production.
 
 ## Catatan operasional
 
-- QRIS/e-wallet/transfer masih **simulasi**; order tersimpan dengan status pembayaran belum diverifikasi. Belum ada transaksi uang nyata.
-- Verifikasi email, pemulihan kata sandi, unggah foto, notifikasi kurir, biaya/radius jemput, alamat workshop, dan ketentuan/nilai kompensasi garansi belum terhubung. Lengkapi kebijakan serta kontak usaha sebelum menerima pelanggan.
-- Harga layanan divalidasi di server pada `lib/domain.js` dan ditampilkan di `js/app.js`; sesuaikan keduanya sebelum deploy.
+- QRIS/e-wallet/transfer masih simulasi; tidak ada transaksi uang nyata.
+- Verifikasi email, pemulihan kata sandi, unggah foto, notifikasi kurir, biaya/radius jemput, alamat workshop, dan kebijakan garansi masih perlu integrasi/konfigurasi.
+- Harga layanan ada di `lib/domain.js` dan `js/app.js`; sesuaikan keduanya.
