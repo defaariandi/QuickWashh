@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quick Wash – Cuci Sepatu Aman, Praktis, Bergaransi</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <section class="auth-gate" id="auth-gate">
+    <div class="auth-card">
+      <a href="#beranda" class="brand">Quick Wash</a>
+      <h1>Akses akun</h1>
+      <p class="auth-intro">Masuk atau buat akun pelanggan untuk menggunakan aplikasi. Akses staf hanya melalui undangan.</p>
+      <div class="auth-modes" role="group" aria-label="Jenis akses">
+        <button type="button" class="btn btn-outline btn-sm" data-auth-mode="login">Masuk</button>
+        <button type="button" class="btn btn-outline btn-sm" data-auth-mode="register">Daftar pelanggan</button>
+        <button type="button" class="btn btn-outline btn-sm" data-auth-mode="invitation">Terima undangan staf</button>
+        <button type="button" class="btn btn-outline btn-sm" data-auth-mode="setup">Setup admin awal</button>
+      </div>
+      <form id="auth-form" novalidate>
+        <h2 id="auth-title">Masuk</h2>
+        <label for="auth-email">Email</label>
+        <input id="auth-email" type="email" autocomplete="username" required maxlength="254">
+        <label for="auth-password">Kata sandi</label>
+        <input id="auth-password" type="password" autocomplete="current-password" required minlength="12" maxlength="128">
+        <div id="invite-field" hidden>
+          <label for="invite-token">Kode undangan staf</label>
+          <input id="invite-token" type="text" autocomplete="off">
+        </div>
+        <div id="setup-field" hidden>
+          <label for="setup-token">Token setup awal (dari konfigurasi server)</label>
+          <input id="setup-token" type="password" autocomplete="off">
+        </div>
+        <p class="hint" id="auth-hint">Kata sandi minimal 12 karakter.</p>
+        <p class="error" id="auth-error" role="alert"></p>
+        <button class="btn block" id="auth-submit" type="submit">Masuk</button>
+      </form>
+    </div>
+  </section>
+
+  <div id="app-shell" hidden>
+  <header class="nav">
+    <a href="#beranda" class="brand">Quick Wash</a>
+    <nav>
+      <a href="#layanan">Layanan</a>
+      <a href="#cara-kerja">Cara Kerja</a>
+      <a href="#garansi">Garansi</a>
+      <a href="#review">Review</a>
+      <a href="#pesan" class="btn btn-sm" id="nav-order">Pesan</a>
+      <a href="#admin" class="btn btn-outline btn-sm" id="nav-admin" hidden>Kelola pesanan</a>
+      <span class="nav-user" id="nav-user"></span>
+      <button class="btn btn-outline btn-sm" id="logout-btn" type="button">Keluar</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- 1. BERANDA -->
+    <section id="view-beranda" class="view">
+      <div class="container hero">
+        <div>
+          <p class="eyebrow">Layanan cuci sepatu untuk mahasiswa</p>
+          <h1>Cuci Sepatu Aman, Praktis, Bergaransi</h1>
+          <p class="lead">Pesan dari website, jadwalkan jemput, dan pantau proses pencucian. Admin akan mengonfirmasi jadwal; foto sepatu belum tersedia di aplikasi.</p>
+          <a href="#pesan" class="btn">Pesan Sekarang</a>
+        </div>
+        <div class="card ba">
+          <div class="ba-grid">
+            <div class="ph">Foto sebelum belum tersedia</div>
+            <div class="ph">Foto sesudah belum tersedia</div>
+          </div>
+          <div class="ba-grid"><strong>Sebelum</strong><strong>Sesudah</strong></div>
+        </div>
+      </div>
+
+      <div class="container grid3" id="garansi">
+        <div class="card"><h3>Jemput-antar</h3><p>Pilih jadwal, kurir datang ke kos atau kampus. Tidak perlu mengantar sendiri.</p></div>
+        <div class="card"><h3>Garansi kerusakan</h3><p>Klaim dapat dicatat dari halaman hasil. Bukti foto belum dapat diunggah melalui aplikasi.</p></div>
+        <div class="card"><h3>Foto sebelum-sesudah</h3><p>Fitur unggah dan penyimpanan foto belum diaktifkan.</p></div>
+      </div>
+
+      <div class="container" id="layanan">
+        <h2>Pilih layanan</h2>
+        <div class="grid3" id="service-cards"></div>
+      </div>
+
+      <div class="container" id="cara-kerja">
+        <h2>Cara kerja</h2>
+        <ol class="steps">
+          <li>Pesan di web dan pilih jadwal jemput.</li>
+          <li>Konfirmasi pesanan; pembayaran di web masih simulasi.</li>
+          <li>Jadwal jemput perlu dikonfirmasi oleh admin.</li>
+          <li>Staf memperbarui status saat pencucian dan pengantaran.</li>
+        </ol>
+      </div>
+
+      <div class="container" id="review">
+        <h2>Kata pelanggan</h2>
+        <div class="reviews" id="review-list"></div>
+      </div>
+    </section>
+
+    <!-- 2. PILIH LAYANAN -->
+    <section id="view-pesan" class="view" hidden>
+      <div class="container">
+        <ol class="stepper" data-step="1"></ol>
+        <div class="two-col">
+          <form class="card" id="order-form" novalidate>
+            <h2>Pilih layanan</h2>
+            <div id="service-radios" class="radio-list"></div>
+
+            <label for="material">Jenis bahan sepatu</label>
+            <select id="material">
+              <option>Canvas</option><option>Kulit</option><option>Suede</option>
+              <option>Mesh / Knit</option><option>Lainnya</option>
+            </select>
+
+            <label for="qty">Jumlah pasang</label>
+            <input type="number" id="qty" min="1" max="10" value="1">
+
+            <label for="address">Alamat jemput</label>
+            <input type="text" id="address" placeholder="Alamat kos atau kampus">
+
+            <label for="date">Tanggal jemput</label>
+            <input type="date" id="date">
+
+            <label for="time">Jam jemput</label>
+            <input type="time" id="time">
+
+            <p class="error" id="form-error" role="alert"></p>
+          </form>
+
+          <aside class="card summary">
+            <h2>Ringkasan</h2>
+            <div class="row"><span id="sum-service">–</span><strong id="sum-price">Rp 0</strong></div>
+            <div class="row"><span>Jemput-antar</span><span>Belum dihitung</span></div>
+            <div class="row"><span>Garansi kerusakan</span><span>Termasuk</span></div>
+            <hr>
+            <div class="row total"><span>Total</span><strong id="sum-total">Rp 0</strong></div>
+            <p class="hint">Biaya jemput-antar belum termasuk dan perlu dikonfirmasi admin.</p>
+            <button class="btn block" id="to-payment" type="button">Lanjut ke Pembayaran</button>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. PEMBAYARAN -->
+    <section id="view-bayar" class="view" hidden>
+      <div class="container">
+        <ol class="stepper" data-step="2"></ol>
+        <div class="two-col">
+          <div>
+            <div class="card">
+              <h2>Metode pembayaran</h2>
+              <div class="radio-list" id="pay-methods">
+                <label class="radio"><input type="radio" name="pay" value="QRIS" checked> QRIS</label>
+                <label class="radio"><input type="radio" name="pay" value="E-wallet"> E-wallet</label>
+                <label class="radio"><input type="radio" name="pay" value="Transfer bank"> Transfer bank</label>
+              </div>
+            </div>
+            <div class="note">
+              <strong>Garansi kerusakan</strong>
+              <p>Pengajuan klaim dicatat untuk ditinjau admin. Syarat dan nilai kompensasi perlu dikonfigurasi pemilik usaha sebelum operasional.</p>
+            </div>
+          </div>
+          <aside class="card summary">
+            <h2>Ringkasan pesanan</h2>
+            <small id="pay-code">Kode pesanan: –</small>
+            <div class="row"><span>Layanan</span><strong id="pay-service">–</strong></div>
+            <div class="row"><span>Jemput</span><span id="pay-when">–</span></div>
+            <div class="row"><span>Alamat</span><span id="pay-address">–</span></div>
+            <hr>
+            <div class="row total"><span>Total bayar</span><strong id="pay-total">Rp 0</strong></div>
+            <button class="btn block" id="pay-now" type="button">Buat Pesanan (simulasi pembayaran)</button>
+            <p class="hint">Belum ada transaksi uang nyata. Integrasi payment gateway perlu dikonfigurasi.</p>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. LACAK PESANAN -->
+    <section id="view-lacak" class="view" hidden>
+      <div class="container">
+        <ol class="stepper" data-step="3"></ol>
+        <div class="card lookup">
+          <label for="track-code">Kode pesanan</label>
+          <div class="inline">
+            <input type="text" id="track-code" placeholder="contoh: QW-0001">
+            <button class="btn" id="track-btn" type="button">Cari</button>
+          </div>
+        </div>
+        <div id="track-result"></div>
+      </div>
+    </section>
+
+    <!-- 5. HASIL, REVIEW, KLAIM -->
+    <section id="view-hasil" class="view" hidden>
+      <div class="container">
+        <ol class="stepper" data-step="4"></ol>
+        <div id="result-box"></div>
+      </div>
+    </section>
+
+    <section id="view-admin" class="view" hidden>
+      <div class="container">
+        <h1>Kelola pesanan</h1>
+        <div class="card">
+          <h2>Undang staf</h2>
+          <p>Token undangan hanya ditampilkan sekali dan berlaku selama 7 hari.</p>
+          <button class="btn" id="invite-staff-btn" type="button">Buat undangan staf</button>
+          <p class="error" id="invite-error" role="alert"></p>
+          <div id="invite-output" hidden></div>
+        </div>
+        <div id="admin-orders" class="admin-orders"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">Quick Wash · Alamat workshop perlu diatur · WhatsApp perlu diatur</footer>
+  </div>
+  <div class="toast" id="toast" role="status"></div>
+  <script src="js/app.js"></script>
+</body>
+</html>
