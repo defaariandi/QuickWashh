@@ -2590,10 +2590,12 @@ if (require.main === module) {
   start();
 }
 
-module.exports = {
+Object.assign(app, {
   app,
   db,
   initializeDatabase,
   mysqlPool,
   sessionStore
-};
+});
+
+module.exports = app;
