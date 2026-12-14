@@ -10,6 +10,14 @@
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
   const rupiah = value => 'Rp ' + Number(value).toLocaleString('id-ID');
+  const dateTime = value => {
+    const raw = String(value);
+    const normalized = raw.includes('T') ? raw : `${raw.replace(' ', 'T')}Z`;
+    const date = new Date(normalized);
+    return Number.isNaN(date.getTime())
+      ? raw
+      : date.toLocaleString('id-ID');
+  };
   const esc = value => String(value).replace(/[&<>"']/g, char => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[char]));
@@ -24,10 +32,76 @@
     return `https://wa.me/${digits}?text=${message}`;
   }
 
+  const TRACKING_EVENT_LABELS = {
+    order_created: 'Pesanan dibuat',
+    courier_assigned: 'Kurir ditugaskan',
+    pickup_en_route: 'Kurir menuju lokasi jemput',
+    picked_up: 'Sepatu sudah dijemput',
+    arrived_at_workshop: 'Sepatu tiba di workshop',
+    cleaning_started: 'Pembersihan dimulai',
+    quality_check: 'Pemeriksaan kualitas',
+    out_for_delivery: 'Kurir mengantar kembali',
+    delivered: 'Sepatu sudah diantar',
+    note: 'Pembaruan kurir'
+  };
+
+  async function renderTrackingEvents(code, container = $('#tracking-events')) {
+    if (!container) return;
+
+    try {
+      const { events, location: liveLocation } = await api(
+        `/api/orders/${encodeURIComponent(code)}/tracking`
+      );
+      const locationMarkup = liveLocation
+        ? `<div class="live-location">
+            <strong>Lokasi kurir live</strong>
+            <p>Diperbarui ${esc(dateTime(liveLocation.updatedAt))}</p>
+            <a target="_blank" rel="noopener noreferrer"
+              href="https://www.google.com/maps?q=${liveLocation.latitude},${liveLocation.longitude}">
+              Lihat posisi terbaru di peta
+            </a>
+          </div>`
+        : `<div class="live-location live-location-idle">
+            <strong>GPS live tidak aktif</strong>
+            <p>Lokasi kurir hanya terlihat saat staf mengaktifkan berbagi GPS.</p>
+          </div>`;
+      const eventsMarkup = events.length
+        ? `<ol class="tracking-timeline">${events.map(event => `
+            <li>
+              <strong>${esc(TRACKING_EVENT_LABELS[event.type] || event.type)}</strong>
+              <time>${esc(dateTime(event.createdAt))}</time>
+              ${event.courierName ? `<p>Kurir: ${esc(event.courierName)}${event.courierPhone ? ` · ${esc(event.courierPhone)}` : ''}</p>` : ''}
+              ${event.location ? `<p>Lokasi: ${esc(event.location)}</p>` : ''}
+              ${event.note ? `<p>${esc(event.note)}</p>` : ''}
+              ${Number.isFinite(event.latitude) && Number.isFinite(event.longitude)
+                ? `<a target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps?q=${event.latitude},${event.longitude}">Buka lokasi di peta</a>`
+                : ''}
+            </li>`).join('')}</ol>`
+        : '<p>Belum ada pembaruan perjalanan kurir.</p>';
+      container.innerHTML = locationMarkup + eventsMarkup;
+    } catch (error) {
+      container.textContent = error.message;
+    }
+  }
+
   const serviceFor = id => SERVICES.find(service => service.id === id);
   let currentUser = null;
   let orders = [];
   let draft = null;
+  let membership = {
+    completedOrders: 0,
+    ordersToNextReward: 10,
+    availableRewards: 0,
+    nextRewardMilestone: null
+  };
+  let trackingPollTimer = null;
+  let courierWatchId = null;
+  let courierGpsTimer = null;
+  let courierGpsOrder = null;
+  let latestCourierPosition = null;
+  let lastCourierUploadAt = 0;
+  let courierUploadPending = false;
+  let courierUploadPromise = null;
   let shopSettings = {};
   let selectedRating = 0;
   let authMode = 'login';
@@ -194,6 +268,131 @@
     return orders;
   }
 
+  async function loadMembership() {
+    if (!currentUser || currentUser.role !== 'customer') return;
+    membership = await api('/api/membership');
+    updateSummary();
+    renderMembershipSummary();
+  }
+
+  function stopTrackingPoll() {
+    clearInterval(trackingPollTimer);
+    trackingPollTimer = null;
+  }
+
+  function startTrackingPoll(code) {
+    stopTrackingPoll();
+    if (currentUser.role !== 'customer') return;
+
+    trackingPollTimer = setInterval(() => {
+      if (!document.hidden && location.hash === '#lacak') {
+        renderTrackingEvents(code);
+      }
+    }, 10000);
+  }
+
+  async function sendCourierPosition(code) {
+    if (
+      courierGpsOrder !== code ||
+      !latestCourierPosition ||
+      courierUploadPending ||
+      Date.now() - lastCourierUploadAt < 10000
+    ) return;
+
+    courierUploadPending = true;
+    lastCourierUploadAt = Date.now();
+    const request = api(`/api/orders/${encodeURIComponent(code)}/location`, {
+      method: 'POST',
+      body: JSON.stringify({
+        latitude: latestCourierPosition.coords.latitude,
+        longitude: latestCourierPosition.coords.longitude
+      })
+    });
+    courierUploadPromise = request;
+    try {
+      await request;
+    } catch (error) {
+      if (courierGpsOrder === code) {
+        clearCourierGpsLocal();
+        toast(`Pengiriman GPS dihentikan: ${error.message}`);
+        renderAdmin().catch(renderError => toast(renderError.message));
+      }
+    } finally {
+      courierUploadPending = false;
+      courierUploadPromise = null;
+    }
+  }
+
+  function clearCourierGpsLocal() {
+    if (courierWatchId !== null) {
+      navigator.geolocation.clearWatch(courierWatchId);
+    }
+    clearInterval(courierGpsTimer);
+    courierWatchId = null;
+    courierGpsTimer = null;
+    courierGpsOrder = null;
+    latestCourierPosition = null;
+    lastCourierUploadAt = 0;
+  }
+
+  async function stopCourierGps(clearServer = true) {
+    const code = courierGpsOrder;
+    const pendingUpload = courierUploadPromise;
+    clearCourierGpsLocal();
+    if (pendingUpload) await pendingUpload.catch(() => {});
+
+    if (code && clearServer) {
+      try {
+        await api(`/api/orders/${encodeURIComponent(code)}/location`, {
+          method: 'DELETE'
+        });
+      } catch (error) {
+        toast(`GPS dihentikan di perangkat, tetapi lokasi server belum terhapus: ${error.message}`);
+      }
+    }
+  }
+
+  function startCourierGps(code) {
+    if (!navigator.geolocation) {
+      throw new Error('Browser ini tidak mendukung GPS.');
+    }
+    if (
+      !window.isSecureContext &&
+      !['localhost', '127.0.0.1'].includes(location.hostname)
+    ) {
+      throw new Error('GPS live memerlukan HTTPS.');
+    }
+    if (courierGpsOrder && courierGpsOrder !== code) {
+      throw new Error('Hentikan GPS pesanan lain sebelum memulai pelacakan baru.');
+    }
+    if (courierGpsOrder === code) return;
+
+    courierGpsOrder = code;
+    courierWatchId = navigator.geolocation.watchPosition(
+      position => {
+        latestCourierPosition = position;
+        sendCourierPosition(code);
+      },
+      error => {
+        if (error.code === 1) {
+          stopCourierGps().finally(() => {
+            toast('Izin lokasi ditolak. Aktifkan izin lokasi browser untuk berbagi GPS.');
+            renderAdmin().catch(renderError => toast(renderError.message));
+          });
+          return;
+        }
+        latestCourierPosition = null;
+        toast(`Lokasi GPS sementara tidak tersedia: ${error.message}`);
+      },
+      {
+        enableHighAccuracy: true,
+        maximumAge: 5000,
+        timeout: 20000
+      }
+    );
+    courierGpsTimer = setInterval(() => sendCourierPosition(code), 10000);
+  }
+
   async function loadServices() {
     const result = await api('/api/services');
     SERVICES = result.services;
@@ -321,6 +520,10 @@
           <div class="rv">
             <span class="stars">${'★'.repeat(review.rating)}${'☆'.repeat(5 - review.rating)}</span>
             <p>${esc(review.review)}</p>
+            ${review.photoToken ? `
+              <img class="review-photo" loading="lazy"
+                src="/api/reviews/${encodeURIComponent(review.photoToken)}/photo"
+                alt="Foto hasil dari ulasan pelanggan">` : ''}
           </div>`).join('')
         : 'Belum ada ulasan pelanggan.';
     } catch (error) {
@@ -329,6 +532,39 @@
   }
 
   const form = $('#order-form');
+
+  const MATERIAL_GUIDES = {
+    Canvas: {
+      description: 'Kain kanvas cukup kuat dan menyerap air, tetapi warna dan lem tetap perlu diperiksa.',
+      tips: ['Sikat debu kering terlebih dahulu.', 'Hindari pemutih dan panas tinggi.', 'Lepas tali agar setiap bagian dapat dibersihkan.']
+    },
+    Kulit: {
+      description: 'Kulit berlapis dapat retak atau berubah warna jika terlalu basah atau memakai bahan kimia keras.',
+      tips: ['Gunakan pembersih lembut dan kain halus.', 'Jangan direndam.', 'Keringkan di tempat teduh.']
+    },
+    Suede: {
+      description: 'Serat suede mudah berubah tekstur; pembersihan harus lembut dan tidak digosok keras.',
+      tips: ['Bersihkan debu dengan sikat lembut.', 'Hindari perendaman.', 'Uji cairan pembersih pada bagian tersembunyi.']
+    },
+    'Mesh / Knit': {
+      description: 'Jaring dan rajutan mudah tertarik atau berubah bentuk jika disikat terlalu kuat.',
+      tips: ['Pilih sikat berbulu halus.', 'Jangan diperas atau dipanaskan.', 'Beri tahu staf jika ada bagian rajut yang longgar.']
+    },
+    Lainnya: {
+      description: 'Jika bahan sepatu campuran atau tidak diketahui, staf akan memeriksa material sebelum menentukan metode.',
+      tips: ['Sebutkan bagian yang sensitif saat kurir menjemput.', 'Tunjukkan noda atau kerusakan lama.', 'Perawatan akhir mengikuti pemeriksaan staf.']
+    }
+  };
+
+  function renderMaterialGuide() {
+    const material = $('#material').value;
+    const guide = MATERIAL_GUIDES[material] || MATERIAL_GUIDES.Lainnya;
+    $('#material-guide-title').textContent = `Panduan bahan: ${material}`;
+    $('#material-guide-description').textContent = guide.description;
+    $('#material-guide-tips').innerHTML = guide.tips.map(tip => `<li>${esc(tip)}</li>`).join('');
+    $('#material-video-link').href =
+      `https://www.youtube.com/results?search_query=${encodeURIComponent(`cara membersihkan sepatu bahan ${material}`)}`;
+  }
 
   const selectedService = () => {
     const selected = $('input[name="service"]:checked', form);
@@ -339,17 +575,52 @@
 
   function updateSummary() {
     const service = serviceFor(selectedService());
+    const rewardCheckbox = $('#use-member-reward');
+    const rewardWrap = $('#use-member-reward-wrap');
+    const discountRow = $('#member-discount-row');
+
+    rewardWrap.hidden = membership.availableRewards < 1;
+    rewardCheckbox.disabled = membership.availableRewards < 1;
+    if (rewardCheckbox.disabled) rewardCheckbox.checked = false;
+    $('#member-reward-hint').textContent = membership.availableRewards
+      ? `${membership.availableRewards} reward tersedia · ${membership.completedOrders} pesanan lunas dan selesai.`
+      : `${membership.ordersToNextReward} pesanan lunas dan selesai lagi untuk reward 10%.`;
+
     if (!service) {
       $('#sum-service').textContent = 'Layanan belum tersedia';
       $('#sum-price').textContent = rupiah(0);
       $('#sum-total').textContent = rupiah(0);
+      $('#pay-total').textContent = rupiah(0);
+      discountRow.hidden = true;
+      $('#pay-member-discount-row').hidden = true;
       return;
     }
 
-    const total = service.price * quantity();
+    const subtotal = service.price * quantity();
+    const discount = rewardCheckbox.checked
+      ? Math.min(subtotal - 1, Math.max(1, Math.round(subtotal * 0.1)))
+      : 0;
+    const total = subtotal - discount;
     $('#sum-service').textContent = `${service.name} × ${quantity()} pasang`;
-    $('#sum-price').textContent = rupiah(total);
+    $('#sum-price').textContent = rupiah(subtotal);
     $('#sum-total').textContent = rupiah(total);
+    $('#pay-total').textContent = rupiah(total);
+    $('#member-discount').textContent = `− ${rupiah(discount)}`;
+    discountRow.hidden = !discount;
+    $('#pay-member-discount').textContent = `− ${rupiah(discount)}`;
+    $('#pay-member-discount-row').hidden = !discount;
+    renderMembershipSummary();
+  }
+
+  function renderMembershipSummary() {
+    const summary = $('#membership-summary');
+    if (!summary || currentUser?.role !== 'customer') return;
+    summary.innerHTML = `
+      <div>
+        <strong>QuickWash Member</strong>
+        <p>${membership.completedOrders} pesanan lunas & selesai · ${membership.ordersToNextReward} lagi menuju reward 10%</p>
+      </div>
+      <span class="member-count">${membership.availableRewards} reward tersedia</span>`;
   }
 
   function restoreDraft() {
@@ -364,6 +635,7 @@
       if (draft.date) $('#date').value = draft.date;
       if (draft.time) $('#time').value = draft.time;
     }
+    renderMaterialGuide();
     updateSummary();
   }
 
@@ -382,6 +654,9 @@
     updateSummary();
     saveDraft();
   });
+
+  $('#material').addEventListener('change', renderMaterialGuide);
+  $('#use-member-reward').addEventListener('change', updateSummary);
 
   form.addEventListener('submit', event => event.preventDefault());
 
@@ -437,7 +712,7 @@
     $('#pay-service').textContent = `${service.name} × ${draft.qty}`;
     $('#pay-when').textContent = `${draft.date}, ${draft.time}`;
     $('#pay-address').textContent = draft.address;
-    $('#pay-total').textContent = rupiah(service.price * draft.qty);
+    updateSummary();
   }
 
   // Buat pesanan, lalu langsung buka pembayaran Midtrans.
@@ -453,7 +728,8 @@
         body: JSON.stringify({
           ...draft,
           qty: quantity(),
-          method: $('input[name="pay"]:checked').value
+          method: $('input[name="pay"]:checked').value,
+          useMemberReward: $('#use-member-reward').checked
         })
       });
 
@@ -461,6 +737,7 @@
       sessionStorage.setItem(KEY_CURRENT, order.code);
       draft = null;
       form.reset();
+      $('#use-member-reward').checked = false;
       renderServices();
 
       toast(`Pesanan berhasil dibuat. Kode: ${order.code}`);
@@ -496,7 +773,14 @@
   }
 
   function photoMarkup(order, photoType, large = false) {
-    const label = photoType === 'before' ? 'Foto sebelum' : 'Foto sesudah';
+    const labels = {
+      before: 'Foto sebelum',
+      after: 'Foto sesudah',
+      pickup: 'Bukti penjemputan',
+      delivery: 'Bukti pengantaran',
+      review: 'Foto hasil ulasan'
+    };
+    const label = labels[photoType] || 'Foto pesanan';
     const source = `/api/orders/${encodeURIComponent(order.code)}/photos/${photoType}`;
 
     return `<div class="ph${large ? ' ph-large' : ''}">
@@ -518,6 +802,7 @@
   }
 
   async function renderTrack(code) {
+    stopTrackingPoll();
     const box = $('#track-result');
     const order = orders.find(item => item.code === code.trim().toUpperCase());
 
@@ -553,12 +838,17 @@
             ${photoMarkup(order, 'before')}
             ${photoMarkup(order, 'after')}
           </div>
+          <div class="ba-grid mt-sm">
+            ${photoMarkup(order, 'pickup')}
+            ${photoMarkup(order, 'delivery')}
+          </div>
           <p>Label sepatu: ${esc(order.code)}-A</p>
         </div>
 
         <div class="card">
           <h3>Informasi</h3>
           <p>${esc(service ? service.name : order.service)} × ${order.qty} pasang · ${esc(order.material)} · ${rupiah(order.total)}</p>
+          ${order.memberDiscount ? `<p>Diskon member: ${rupiah(order.memberDiscount)}</p>` : ''}
           <p>Jemput: ${esc(order.date)} ${esc(order.time)}</p>
           <p>Estimasi selesai: <strong>${estimate(order)}</strong></p>
           <p>Status pembayaran:
@@ -576,9 +866,17 @@
               : ''}
           </div>
         </div>
+      </div>
+
+      <div class="card tracking-card mt-md">
+        <h3>Riwayat kurir dan lokasi</h3>
+        <p>Admin/staf memperbarui perjalanan kurir. Koordinat peta, jika tersedia, dibagikan secara manual.</p>
+        <div id="tracking-events"><p>Memuat pembaruan kurir...</p></div>
       </div>`;
 
     activateOrderPhotos(box);
+    await renderTrackingEvents(order.code);
+    startTrackingPoll(order.code);
 
     const retryPayment = $('#retry-payment-btn');
     if (retryPayment) {
@@ -658,6 +956,7 @@
             <div>
               <strong>${esc(order.code)} · ${statusLabel(order.stage, order.cancelledAt)}</strong>
               <p>${esc(service ? service.name : order.service)} × ${order.qty} · ${rupiah(order.total)}</p>
+              ${order.memberDiscount ? `<p>Diskon member: ${rupiah(order.memberDiscount)}</p>` : ''}
               <p>Jemput: ${esc(order.date)} ${esc(order.time)}</p>
               <p>Pembayaran: ${order.paid ? 'Lunas' : 'Belum lunas'}</p>
             </div>
@@ -683,6 +982,7 @@
 
     try {
       await loadOrders();
+      await loadMembership();
       renderCustomerOrders();
 
       const code = $('#track-code').value.trim().toUpperCase();
@@ -758,6 +1058,10 @@
           </div>
           <label for="review-text">Ulasan</label>
           <textarea id="review-text" maxlength="1000" placeholder="Ceritakan hasil cuci sepatumu">${esc(order.review)}</textarea>
+          <label for="review-photo-input">Foto hasil (JPEG, PNG, atau WebP, maks. 3 MB)</label>
+          <input type="file" id="review-photo-input" accept="image/jpeg,image/png,image/webp">
+          <div class="review-photo-preview mt-sm">${photoMarkup(order, 'review')}</div>
+          <button class="btn btn-outline btn-sm mt-sm" id="review-photo-btn" type="button">Unggah foto ulasan</button>
           <button class="btn mt-md" id="review-btn" type="button">Kirim ulasan</button>
         </div>
 
@@ -816,6 +1120,35 @@
         { rating: selectedRating, review: $('#review-text').value.trim() },
         'Terima kasih atas ulasanmu.'
       );
+    };
+
+    $('#review-photo-btn').onclick = async event => {
+      const button = event.currentTarget;
+      const file = $('#review-photo-input').files[0];
+      if (!file) {
+        toast('Pilih foto hasil terlebih dahulu.');
+        return;
+      }
+      if (file.size > 3 * 1024 * 1024) {
+        toast('Ukuran foto maksimal 3 MB.');
+        return;
+      }
+
+      button.disabled = true;
+      try {
+        await api(`/api/orders/${encodeURIComponent(order.code)}/photos/review`, {
+          method: 'POST',
+          body: file,
+          headers: { 'Content-Type': file.type }
+        });
+        await loadOrders();
+        toast('Foto ulasan berhasil diunggah.');
+        await renderResult();
+      } catch (error) {
+        toast(error.message);
+      } finally {
+        if (button.isConnected) button.disabled = false;
+      }
     };
 
     $('#claim-btn').onclick = () => saveOrder(
@@ -888,6 +1221,7 @@
                 ${esc(serviceName)} × ${order.qty} · ${rupiah(order.total)} ·
                 ${esc(order.method)} · Pembayaran ${order.paid ? 'lunas' : 'belum lunas'}
               </p>
+              ${order.memberDiscount ? `<p>Diskon member: ${rupiah(order.memberDiscount)}</p>` : ''}
               <p>${esc(order.date)} ${esc(order.time)} · ${esc(order.address)}</p>
 
               ${order.claim ? `
@@ -929,8 +1263,8 @@
                 </div>
               ` : ''}
 
-              <div class="admin-photo">
-                <div>
+                  <div class="admin-photo">
+                    <div>
                   ${photoMarkup(order, 'before')}
                   <input type="file" data-photo-input="before" accept="image/jpeg,image/png,image/webp">
                   <button class="btn btn-outline btn-sm" data-upload-photo="before" type="button">Unggah foto sebelum</button>
@@ -940,7 +1274,50 @@
                   <input type="file" data-photo-input="after" accept="image/jpeg,image/png,image/webp">
                   <button class="btn btn-outline btn-sm" data-upload-photo="after" type="button">Unggah foto sesudah</button>
                 </div>
+                <div>
+                  ${photoMarkup(order, 'pickup')}
+                  <input type="file" data-photo-input="pickup" accept="image/jpeg,image/png,image/webp">
+                  <button class="btn btn-outline btn-sm" data-upload-photo="pickup" type="button">Unggah bukti jemput</button>
+                </div>
+                <div>
+                  ${photoMarkup(order, 'delivery')}
+                  <input type="file" data-photo-input="delivery" accept="image/jpeg,image/png,image/webp">
+                  <button class="btn btn-outline btn-sm" data-upload-photo="delivery" type="button">Unggah bukti antar</button>
+                </div>
               </div>
+
+              <details class="tracking-editor mt-md">
+                <summary>Perbarui perjalanan kurir</summary>
+                <div class="admin-service">
+                  <label>Tahap<select data-tracking-type>
+                    <option value="courier_assigned">Kurir ditugaskan</option>
+                    <option value="pickup_en_route">Kurir menuju lokasi jemput</option>
+                    <option value="picked_up">Sepatu sudah dijemput</option>
+                    <option value="arrived_at_workshop">Tiba di workshop</option>
+                    <option value="cleaning_started">Pembersihan dimulai</option>
+                    <option value="quality_check">Pemeriksaan kualitas</option>
+                    <option value="out_for_delivery">Kurir mengantar kembali</option>
+                    <option value="delivered">Sepatu sudah diantar</option>
+                    <option value="note">Pembaruan lainnya</option>
+                  </select></label>
+                  <label>Nama kurir<input type="text" data-courier-name maxlength="100"></label>
+                  <label>Kontak kurir<input type="text" data-courier-phone maxlength="30"></label>
+                  <label>Lokasi<input type="text" data-tracking-location maxlength="200" placeholder="Contoh: Area kampus"></label>
+                  <label>Latitude (opsional)<input type="number" data-tracking-latitude min="-90" max="90" step="any"></label>
+                  <label>Longitude (opsional)<input type="number" data-tracking-longitude min="-180" max="180" step="any"></label>
+                  <label class="wide">Catatan<input type="text" data-tracking-note maxlength="500"></label>
+                </div>
+                <button class="btn btn-outline btn-sm" data-save-tracking type="button" ${order.cancelledAt ? 'disabled' : ''}>Simpan pembaruan kurir</button>
+                ${courierGpsOrder === order.code
+                  ? '<button class="btn btn-outline btn-sm mt-sm" data-stop-gps type="button">Hentikan GPS live</button>'
+                  : `<button class="btn btn-outline btn-sm mt-sm" data-start-gps type="button"
+                      ${courierGpsOrder || order.cancelledAt || order.stage >= 3 ? 'disabled' : ''}>
+                      Mulai berbagi GPS live
+                    </button>`}
+                <small class="gps-consent-hint">Lokasi hanya dibagikan setelah tombol ini ditekan dan izin lokasi browser diberikan. Berbagi berhenti saat tombol dihentikan atau halaman admin ditinggalkan.</small>
+                <button class="btn btn-outline btn-sm mt-sm" data-load-tracking type="button">Lihat riwayat kurir</button>
+                <div class="admin-tracking-events" data-order-tracking-events="${esc(order.code)}" hidden></div>
+              </details>
             </div>
 
             <div class="admin-order-actions">
@@ -963,6 +1340,28 @@
     }
 
     if (!isAdmin) return;
+
+    if (adminTab === 'reviews') {
+      const { reviews } = await api('/api/admin/reviews');
+      content.innerHTML = reviews.length
+        ? `<div class="admin-review-list">${reviews.map(review => `
+            <article class="card admin-review">
+              <div class="head">
+                <strong>Pesanan ${esc(review.code)}</strong>
+                <span class="stars" aria-label="${review.rating} dari 5 bintang">
+                  ${'★'.repeat(review.rating)}${'☆'.repeat(5 - review.rating)}
+                </span>
+              </div>
+              <p>${esc(review.review)}</p>
+              <small>${esc(dateTime(review.createdAt))}</small>
+              ${review.photoToken ? `
+                <img class="review-photo" loading="lazy"
+                  src="/api/reviews/${encodeURIComponent(review.photoToken)}/photo"
+                  alt="Foto hasil pelanggan">` : '<p class="hint">Tidak ada foto hasil.</p>'}
+            </article>`).join('')}</div>`
+        : '<div class="card"><p>Belum ada ulasan pelanggan.</p></div>';
+      return;
+    }
 
     if (adminTab === 'dashboard') {
       const { dashboard } = await api('/api/admin/dashboard');
@@ -994,7 +1393,8 @@
             <thead>
               <tr>
                 <th>Email</th><th>Bergabung</th><th>Status</th>
-                <th>Pesanan</th><th>Nilai pesanan</th><th>Aksi</th>
+                <th>Pesanan</th><th>Lunas & selesai</th><th>Reward</th>
+                <th>Nilai pesanan</th><th>Aksi</th>
               </tr>
             </thead>
             <tbody>
@@ -1004,6 +1404,8 @@
                   <td>${esc(customer.createdAt)}</td>
                   <td>${customer.active ? 'Aktif' : 'Nonaktif'}</td>
                   <td>${customer.orderCount}</td>
+                  <td>${customer.completedOrders}</td>
+                  <td>${customer.availableRewards} tersedia</td>
                   <td>${rupiah(customer.orderValue)}</td>
                   <td>
                     <button class="btn btn-outline btn-sm"
@@ -1188,6 +1590,9 @@
         });
 
         updateOrder(updated);
+        if (updated.stage >= 3 && courierGpsOrder === order.code) {
+          await stopCourierGps();
+        }
         toast(`Status diperbarui: ${statusLabel(updated.stage, updated.cancelledAt)}`);
         await renderAdmin();
         return;
@@ -1222,6 +1627,7 @@
         const card = button.closest('[data-order-code]');
         if (!window.confirm(`Batalkan pesanan ${card.dataset.orderCode}?`)) return;
 
+        if (courierGpsOrder === card.dataset.orderCode) await stopCourierGps();
         await api(`/api/admin/orders/${encodeURIComponent(card.dataset.orderCode)}/cancel`, {
           method: 'POST',
           body: JSON.stringify({})
@@ -1259,6 +1665,67 @@
 
         toast('Status klaim diperbarui.');
         await renderAdmin();
+        return;
+      }
+
+      if (button.hasAttribute('data-save-tracking')) {
+        const card = button.closest('[data-order-code]');
+        const body = {
+          type: $('[data-tracking-type]', card).value,
+          courierName: $('[data-courier-name]', card).value,
+          courierPhone: $('[data-courier-phone]', card).value,
+          location: $('[data-tracking-location]', card).value,
+          latitude: $('[data-tracking-latitude]', card).value,
+          longitude: $('[data-tracking-longitude]', card).value,
+          note: $('[data-tracking-note]', card).value
+        };
+
+        button.disabled = true;
+        await api(`/api/orders/${encodeURIComponent(card.dataset.orderCode)}/tracking`, {
+          method: 'POST',
+          body: JSON.stringify(body)
+        });
+
+        if (
+          body.type === 'delivered' &&
+          courierGpsOrder === card.dataset.orderCode
+        ) {
+          await stopCourierGps();
+        }
+        toast('Pembaruan perjalanan kurir disimpan.');
+        await renderAdmin();
+        return;
+      }
+
+      if (button.hasAttribute('data-start-gps')) {
+        const card = button.closest('[data-order-code]');
+        try {
+          startCourierGps(card.dataset.orderCode);
+        } catch (error) {
+          await stopCourierGps(false);
+          throw error;
+        }
+        toast('Menunggu izin lokasi browser untuk memulai GPS live.');
+        await renderAdmin();
+        return;
+      }
+
+      if (button.hasAttribute('data-stop-gps')) {
+        await stopCourierGps();
+        toast('Berbagi GPS live dihentikan.');
+        await renderAdmin();
+        return;
+      }
+
+      if (button.hasAttribute('data-load-tracking')) {
+        const card = button.closest('[data-order-code]');
+        const container = $('[data-order-tracking-events]', card);
+        container.hidden = !container.hidden;
+        if (!container.hidden && container.dataset.loaded !== 'true') {
+          await renderTrackingEvents(card.dataset.orderCode, container);
+          container.dataset.loaded = 'true';
+        }
+        button.textContent = container.hidden ? 'Lihat riwayat kurir' : 'Sembunyikan riwayat kurir';
         return;
       }
 
@@ -1398,6 +1865,11 @@
       hash = 'beranda';
     }
 
+    if (hash !== 'lacak') stopTrackingPoll();
+    if (hash !== 'admin' && courierGpsOrder) {
+      await stopCourierGps();
+    }
+
     Object.entries(VIEWS).forEach(([key, id]) => {
       $('#' + id).hidden = key !== hash;
     });
@@ -1405,11 +1877,18 @@
     try {
       if (['pesan', 'bayar'].includes(hash)) await loadServices();
       if (hash === 'beranda') await renderReviews();
-      if (hash === 'pesan') restoreDraft();
-      if (hash === 'bayar') renderPayment();
+      if (hash === 'pesan') {
+        restoreDraft();
+        await loadMembership();
+      }
+      if (hash === 'bayar') {
+        await loadMembership();
+        renderPayment();
+      }
 
       if (hash === 'lacak') {
         await loadOrders();
+        if (currentUser.role === 'customer') await loadMembership();
         renderCustomerOrders();
 
         const code = sessionStorage.getItem(KEY_CURRENT) || '';
@@ -1483,6 +1962,8 @@
 
   $('#logout-btn').addEventListener('click', async () => {
     try {
+      stopTrackingPoll();
+      if (courierGpsOrder) await stopCourierGps();
       await api('/api/auth/logout', {
         method: 'POST',
         body: JSON.stringify({})
@@ -1494,6 +1975,12 @@
       shopSettings = {};
       adminTab = 'orders';
       draft = null;
+      membership = {
+        completedOrders: 0,
+        ordersToNextReward: 10,
+        availableRewards: 0,
+        nextRewardMilestone: null
+      };
       form.reset();
 
       const deepService = $('#service-radios input[value="deep"]');

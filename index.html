@@ -264,14 +264,14 @@
             <h3>Garansi kerusakan</h3>
             <p>
               Klaim dapat dicatat dari halaman hasil.
-              Bukti foto belum dapat diunggah melalui aplikasi.
+              Bukti foto kondisi sepatu tersimpan di pesanan.
             </p>
           </div>
 
           <div class="card">
             <h3>Foto sebelum-sesudah</h3>
             <p>
-              Fitur unggah dan penyimpanan foto belum diaktifkan.
+              Lihat foto sebelum, sesudah, dan bukti serah-terima melalui pelacakan pesanan.
             </p>
           </div>
 
@@ -292,7 +292,7 @@
 
           <ol class="steps">
             <li>Pesan di web dan pilih jadwal jemput.</li>
-            <li>Konfirmasi pesanan; pembayaran di web masih simulasi.</li>
+            <li>Bayar melalui QRIS, e-wallet, atau transfer bank di Midtrans Snap.</li>
             <li>Jadwal jemput perlu dikonfirmasi oleh admin.</li>
             <li>Staf memperbarui status saat pencucian dan pengantaran.</li>
           </ol>
@@ -338,6 +338,15 @@
                 <option>Mesh / Knit</option>
                 <option>Lainnya</option>
               </select>
+
+              <aside class="material-guide" aria-live="polite">
+                <h3 id="material-guide-title">Panduan bahan</h3>
+                <p id="material-guide-description"></p>
+                <ul id="material-guide-tips"></ul>
+                <a id="material-video-link" target="_blank" rel="noopener noreferrer">
+                  Cari video panduan bahan
+                </a>
+              </aside>
 
               <label for="qty">Jumlah pasang</label>
 
@@ -397,6 +406,19 @@
                 <strong id="sum-total">Rp 0</strong>
               </div>
 
+              <div id="use-member-reward-wrap" class="member-reward mt-sm" hidden>
+                <label>
+                  <input type="checkbox" id="use-member-reward">
+                  Gunakan reward member 10%
+                </label>
+                <small id="member-reward-hint"></small>
+              </div>
+
+              <div class="row" id="member-discount-row" hidden>
+                <span>Diskon member</span>
+                <strong id="member-discount">Rp 0</strong>
+              </div>
+
               <p class="hint">
                 Biaya jemput-antar belum termasuk dan perlu
                 dikonfirmasi admin.
@@ -435,17 +457,17 @@
 
                   <label class="radio">
                     <input type="radio" name="pay" value="QRIS" checked>
-                    QRIS
+                    QRIS · pindai kode pembayaran
                   </label>
 
                   <label class="radio">
                     <input type="radio" name="pay" value="E-wallet">
-                    E-wallet
+                    E-wallet · GoPay, ShopeePay, DANA (sesuai ketersediaan)
                   </label>
 
                   <label class="radio">
                     <input type="radio" name="pay" value="Transfer bank">
-                    Transfer bank
+                    Transfer bank · Virtual Account
                   </label>
 
                 </div>
@@ -494,13 +516,17 @@
                 <strong id="pay-total">Rp 0</strong>
               </div>
 
+              <div class="row" id="pay-member-discount-row" hidden>
+                <span>Diskon member</span>
+                <strong id="pay-member-discount">Rp 0</strong>
+              </div>
+
               <button class="btn block" id="pay-now" type="button">
-                Buat Pesanan (simulasi pembayaran)
+                Buat Pesanan & Bayar
               </button>
 
               <p class="hint">
-                Belum ada transaksi uang nyata.
-                Integrasi payment gateway perlu dikonfigurasi.
+                Pembayaran diproses melalui Midtrans Snap. Metode yang tampil bergantung pada kanal yang aktif untuk akun toko.
               </p>
 
             </aside>
@@ -558,6 +584,7 @@
 
             </div>
 
+            <div class="membership-card" id="membership-summary" aria-live="polite"></div>
             <div id="customer-orders"></div>
 
           </div>
@@ -619,6 +646,10 @@
 
             <button class="btn btn-outline btn-sm" type="button" data-admin-tab="reports">
               Laporan
+            </button>
+
+            <button class="btn btn-outline btn-sm" type="button" data-admin-tab="reviews">
+              Ulasan
             </button>
 
             <button class="btn btn-outline btn-sm" type="button" data-admin-tab="staff">

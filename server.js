@@ -23,15 +23,32 @@ const {
 
 const { identifyImage } = require('./lib/image-validation');
 const MySQLSessionStore = require('./lib/mysql-session-store');
+const { enabledPaymentsFor } = require('./lib/payment-methods');
+const {
+  memberProgress,
+  memberDiscount
+} = require('./lib/loyalty');
 
 const PORT = Number(process.env.PORT || 3000);
 const MAX_ORDER_PHOTO_BYTES = 3 * 1024 * 1024;
+const COURIER_LOCATION_RETENTION_MS = 60 * 1000;
+const ORDER_PHOTO_KINDS = ['before', 'after', 'pickup', 'delivery', 'review'];
 const ORDER_PHOTO_TYPES = new Set([
   'image/jpeg',
   'image/png',
   'image/webp'
 ]);
-
+const TRACKING_EVENT_TYPES = new Set([
+  'courier_assigned',
+  'pickup_en_route',
+  'picked_up',
+  'arrived_at_workshop',
+  'cleaning_started',
+  'quality_check',
+  'out_for_delivery',
+  'delivered',
+  'note'
+]);
 const SESSION_SECRET = process.env.SESSION_SECRET;
 const INITIAL_ADMIN_TOKEN = process.env.INITIAL_ADMIN_TOKEN;
 
@@ -277,17 +294,42 @@ function orderRow(row) {
     date: row.pickup_date,
     time: String(row.pickup_time).slice(0, 5),
     total: Number(row.total),
+    memberDiscount: Number(row.member_discount || 0),
+    memberRewardMilestone: row.member_reward_milestone === null
+      ? null
+      : Number(row.member_reward_milestone),
     method: row.payment_method,
     paid: row.payment_status === 'paid',
     stage: Number(row.stage),
     received: Boolean(row.received),
     rating: Number(row.rating),
     review: row.review,
+    reviewPhotoToken: row.review_photo_token,
     claim: row.claim,
     claimStatus: row.claim_status,
     cancelledAt: row.cancelled_at,
     createdAt: row.created_at
   };
+}
+
+async function insertTrackingEvent(executor, event) {
+  await executor.execute(
+    `INSERT INTO order_tracking_events
+      (order_code, event_type, note, location, courier_name, courier_phone,
+       latitude, longitude, created_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      event.orderCode,
+      event.type,
+      event.note || '',
+      event.location || '',
+      event.courierName || '',
+      event.courierPhone || '',
+      event.latitude,
+      event.longitude,
+      event.createdBy
+    ]
+  );
 }
 
 function establishSession(req, res, user, status = 200) {
@@ -400,10 +442,25 @@ const authLimiter = rateLimit({
 
 app.use('/api', requireSameOrigin);
 
+let lastCourierLocationCleanup = 0;
+app.use('/api', (req, res, next) => {
+  const now = Date.now();
+  if (now - lastCourierLocationCleanup >= COURIER_LOCATION_RETENTION_MS) {
+    lastCourierLocationCleanup = now;
+    db.execute(
+      `DELETE FROM order_courier_locations
+       WHERE updated_at < UTC_TIMESTAMP(3) - INTERVAL 1 MINUTE`
+    ).catch(error => {
+      console.error('Courier location cleanup:', error.message);
+    });
+  }
+  next();
+});
+
 app.use('/api', (req, res, next) => {
   if (
     req.method === 'POST' &&
-    /^\/orders\/[^/]+\/photos\/(?:before|after)$/.test(req.path)
+    /^\/orders\/[^/]+\/photos\/(?:before|after|pickup|delivery|review)$/.test(req.path)
   ) {
     const contentType = (req.get('content-type') || '')
       .split(';', 1)[0]
@@ -829,7 +886,18 @@ app.get('/api/admin/customers', requireAdmin, asyncRoute(async (req, res) => {
       COALESCE(SUM(
         CASE WHEN orders.cancelled_at IS NULL
         THEN orders.total ELSE 0 END
-      ), 0) AS order_value
+      ), 0) AS order_value,
+      COUNT(CASE
+        WHEN orders.payment_status = 'paid'
+          AND orders.stage = 3
+          AND orders.cancelled_at IS NULL
+        THEN orders.code
+      END) AS completed_paid_count,
+      COUNT(DISTINCT CASE
+        WHEN orders.member_reward_milestone IS NOT NULL
+          AND orders.cancelled_at IS NULL
+        THEN orders.member_reward_milestone
+      END) AS reserved_reward_count
      FROM users
      LEFT JOIN orders ON orders.user_id = users.id
      WHERE users.role = 'customer'
@@ -845,7 +913,13 @@ app.get('/api/admin/customers', requireAdmin, asyncRoute(async (req, res) => {
       active: Boolean(row.active),
       createdAt: row.created_at,
       orderCount: Number(row.order_count),
-      orderValue: Number(row.order_value)
+      orderValue: Number(row.order_value),
+      completedOrders: Number(row.completed_paid_count),
+      availableRewards: Math.max(
+        0,
+        Math.floor(Number(row.completed_paid_count) / 10) -
+          Number(row.reserved_reward_count)
+      )
     }))
   });
 }));
@@ -1155,7 +1229,7 @@ app.get('/api/orders/:code/photos/:photoType', requireUser, asyncRoute(async (re
   const code = String(req.params.code).toUpperCase();
   const photoType = String(req.params.photoType);
 
-  if (!['before', 'after'].includes(photoType)) {
+  if (!ORDER_PHOTO_KINDS.includes(photoType)) {
     return apiError(res, 404, 'Foto tidak ditemukan.');
   }
 
@@ -1194,18 +1268,10 @@ app.post(
     limit: MAX_ORDER_PHOTO_BYTES
   }),
   asyncRoute(async (req, res) => {
-    if (!['staff', 'admin'].includes(req.session.user.role)) {
-      return apiError(
-        res,
-        403,
-        'Akses staf diperlukan untuk mengunggah foto.'
-      );
-    }
-
     const code = String(req.params.code).toUpperCase();
     const photoType = String(req.params.photoType);
 
-    if (!['before', 'after'].includes(photoType)) {
+    if (!ORDER_PHOTO_KINDS.includes(photoType)) {
       return apiError(res, 404, 'Pesanan tidak ditemukan.');
     }
 
@@ -1213,6 +1279,20 @@ app.post(
 
     if (!order) {
       return apiError(res, 404, 'Pesanan tidak ditemukan.');
+    }
+
+    const isStaff = ['staff', 'admin'].includes(req.session.user.role);
+    const isReviewPhoto = photoType === 'review';
+
+    if (
+      (isReviewPhoto && (
+        isStaff ||
+        order.user_id !== req.session.user.id ||
+        Number(order.stage) < 3
+      )) ||
+      (!isReviewPhoto && !isStaff)
+    ) {
+      return apiError(res, 403, 'Akses tidak diizinkan untuk mengunggah foto ini.');
     }
 
     if (order.cancelled_at) {
@@ -1260,9 +1340,234 @@ app.post(
       ]
     );
 
+    if (isReviewPhoto) {
+      await db.execute(
+        `UPDATE orders
+         SET review_photo_token = COALESCE(review_photo_token, ?)
+         WHERE code = ?`,
+        [crypto.randomUUID(), code]
+      );
+    }
+
     res.status(201).json({ ok: true });
   })
 );
+
+app.get('/api/reviews/:photoToken/photo', requireUser, asyncRoute(async (req, res) => {
+  const [rows] = await db.execute(
+    `SELECT p.content_type, p.image_data
+     FROM orders o
+     JOIN order_photos p ON p.order_code = o.code
+     WHERE o.review_photo_token = ?
+       AND p.photo_type = 'review'
+       AND o.rating > 0
+       AND o.review <> ''`,
+    [String(req.params.photoToken)]
+  );
+
+  if (!rows.length) {
+    return apiError(res, 404, 'Foto ulasan tidak ditemukan.');
+  }
+
+  res.set('Content-Type', rows[0].content_type);
+  res.set('Cache-Control', 'private, no-store');
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.send(rows[0].image_data);
+}));
+
+app.get('/api/orders/:code/tracking', requireUser, asyncRoute(async (req, res) => {
+  const code = String(req.params.code).toUpperCase();
+  const order = await findOrder(code);
+  const isStaff = ['staff', 'admin'].includes(req.session.user.role);
+
+  if (!order || (!isStaff && order.user_id !== req.session.user.id)) {
+    return apiError(res, 404, 'Pesanan tidak ditemukan.');
+  }
+
+  const [events] = await db.execute(
+    `SELECT event_type AS type, note, location, courier_name AS courierName,
+            courier_phone AS courierPhone, latitude, longitude, created_at AS createdAt
+     FROM order_tracking_events
+     WHERE order_code = ?
+     ORDER BY created_at ASC, id ASC`,
+    [code]
+  );
+  const [locations] = await db.execute(
+    `SELECT latitude, longitude, updated_at AS updatedAt
+     FROM order_courier_locations
+     WHERE order_code = ?
+       AND updated_at >= UTC_TIMESTAMP(3) - INTERVAL 30 SECOND`,
+    [code]
+  );
+  await db.execute(
+    `DELETE FROM order_courier_locations
+     WHERE order_code = ?
+       AND updated_at < UTC_TIMESTAMP(3) - INTERVAL 1 MINUTE`,
+    [code]
+  );
+
+  res.json({
+    events: events.map(event => ({
+      ...event,
+      latitude: event.latitude === null ? null : Number(event.latitude),
+      longitude: event.longitude === null ? null : Number(event.longitude)
+    })),
+    location: locations.length &&
+      Number(order.stage) < 3 &&
+      !order.cancelled_at
+      ? {
+          latitude: Number(locations[0].latitude),
+          longitude: Number(locations[0].longitude),
+          updatedAt: locations[0].updatedAt
+        }
+      : null
+  });
+}));
+
+app.post('/api/orders/:code/location', requireUser, asyncRoute(async (req, res) => {
+  if (!['staff', 'admin'].includes(req.session.user.role)) {
+    return apiError(res, 403, 'Akses staf diperlukan untuk membagikan lokasi kurir.');
+  }
+
+  const code = String(req.params.code).toUpperCase();
+  const order = await findOrder(code);
+  if (!order) return apiError(res, 404, 'Pesanan tidak ditemukan.');
+  if (order.cancelled_at || Number(order.stage) >= 3) {
+    return apiError(res, 409, 'Pelacakan GPS hanya tersedia untuk pesanan aktif.');
+  }
+
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const latitude = Number(body.latitude);
+  const longitude = Number(body.longitude);
+  if (
+    !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+    !Number.isFinite(longitude) || longitude < -180 || longitude > 180
+  ) {
+    return apiError(res, 400, 'Koordinat GPS tidak valid.');
+  }
+
+  await db.execute(
+    `INSERT INTO order_courier_locations
+      (order_code, latitude, longitude, reported_by)
+     VALUES (?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE
+       latitude = VALUES(latitude),
+       longitude = VALUES(longitude),
+       reported_by = VALUES(reported_by),
+       updated_at = UTC_TIMESTAMP(3)`,
+    [code, latitude, longitude, req.session.user.id]
+  );
+
+  res.json({ ok: true });
+}));
+
+app.delete('/api/orders/:code/location', requireUser, asyncRoute(async (req, res) => {
+  if (!['staff', 'admin'].includes(req.session.user.role)) {
+    return apiError(res, 403, 'Akses staf diperlukan untuk menghentikan pelacakan GPS.');
+  }
+
+  await db.execute(
+    'DELETE FROM order_courier_locations WHERE order_code = ?',
+    [String(req.params.code).toUpperCase()]
+  );
+  res.json({ ok: true });
+}));
+
+app.post('/api/orders/:code/tracking', requireUser, asyncRoute(async (req, res) => {
+  if (!['staff', 'admin'].includes(req.session.user.role)) {
+    return apiError(res, 403, 'Akses staf diperlukan untuk memperbarui perjalanan kurir.');
+  }
+
+  const code = String(req.params.code).toUpperCase();
+  const order = await findOrder(code);
+
+  if (!order) return apiError(res, 404, 'Pesanan tidak ditemukan.');
+  if (order.cancelled_at) return apiError(res, 409, 'Pesanan sudah dibatalkan.');
+
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const {
+    type,
+    note = '',
+    location = '',
+    courierName = '',
+    courierPhone = '',
+    latitude = null,
+    longitude = null
+  } = body;
+
+  if (!TRACKING_EVENT_TYPES.has(type)) {
+    return apiError(res, 400, 'Tahap perjalanan kurir tidak valid.');
+  }
+
+  if (
+    typeof note !== 'string' || note.length > 500 ||
+    typeof location !== 'string' || location.length > 200 ||
+    typeof courierName !== 'string' || courierName.length > 100 ||
+    typeof courierPhone !== 'string' || courierPhone.length > 30
+  ) {
+    return apiError(res, 400, 'Periksa panjang catatan, lokasi, dan kontak kurir.');
+  }
+
+  const hasLatitude = latitude !== null && latitude !== '';
+  const hasLongitude = longitude !== null && longitude !== '';
+  const numericLatitude = hasLatitude ? Number(latitude) : null;
+  const numericLongitude = hasLongitude ? Number(longitude) : null;
+
+  if (
+    hasLatitude !== hasLongitude ||
+    (hasLatitude && (
+      !Number.isFinite(numericLatitude) ||
+      numericLatitude < -90 || numericLatitude > 90 ||
+      !Number.isFinite(numericLongitude) ||
+      numericLongitude < -180 || numericLongitude > 180
+    ))
+  ) {
+    return apiError(res, 400, 'Koordinat harus berisi latitude dan longitude yang valid.');
+  }
+
+  const connection = await db.getConnection();
+  try {
+    await connection.beginTransaction();
+    const stageByEvent = {
+      cleaning_started: 1,
+      quality_check: 2,
+      delivered: 3
+    };
+    if (Object.hasOwn(stageByEvent, type)) {
+      await connection.execute(
+        'UPDATE orders SET stage = GREATEST(stage, ?) WHERE code = ?',
+        [stageByEvent[type], code]
+      );
+    }
+
+    await insertTrackingEvent(connection, {
+      orderCode: code,
+      type,
+      note: note.trim(),
+      location: location.trim(),
+      courierName: courierName.trim(),
+      courierPhone: courierPhone.trim(),
+      latitude: numericLatitude,
+      longitude: numericLongitude,
+      createdBy: req.session.user.id
+    });
+
+    if (type === 'delivered') {
+      await connection.execute(
+        'DELETE FROM order_courier_locations WHERE order_code = ?',
+        [code]
+      );
+    }
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+
+  res.status(201).json({ ok: true });
+}));
 
 // ==================================================
 // PESANAN PELANGGAN DAN STAF
@@ -1281,6 +1586,35 @@ app.get('/api/orders', requireUser, asyncRoute(async (req, res) => {
       );
 
   res.json({ orders: rows.map(orderRow) });
+}));
+
+app.get('/api/membership', requireUser, asyncRoute(async (req, res) => {
+  if (req.session.user.role !== 'customer') {
+    return apiError(res, 403, 'Program member hanya tersedia untuk pelanggan.');
+  }
+
+  const [counts] = await db.execute(
+    `SELECT COUNT(*) AS completed_count
+     FROM orders
+     WHERE user_id = ?
+       AND payment_status = 'paid'
+       AND stage = 3
+       AND cancelled_at IS NULL`,
+    [req.session.user.id]
+  );
+  const completedOrders = Number(counts[0].completed_count);
+  const [reserved] = await db.execute(
+    `SELECT member_reward_milestone
+     FROM orders
+     WHERE user_id = ?
+       AND member_reward_milestone IS NOT NULL
+       AND cancelled_at IS NULL`,
+    [req.session.user.id]
+  );
+  const reservedMilestones = new Set(
+    reserved.map(row => Number(row.member_reward_milestone))
+  );
+  res.json(memberProgress(completedOrders, [...reservedMilestones]));
 }));
 
 app.post('/api/orders', requireUser, asyncRoute(async (req, res) => {
@@ -1321,29 +1655,111 @@ app.post('/api/orders', requireUser, asyncRoute(async (req, res) => {
     return apiError(res, 400, parsed.error);
   }
 
+  if (
+    Object.hasOwn(req.body, 'useMemberReward') &&
+    typeof req.body.useMemberReward !== 'boolean'
+  ) {
+    return apiError(res, 400, 'Pilihan reward member tidak valid.');
+  }
+
   const order = parsed.value;
+  const useMemberReward = req.body.useMemberReward === true;
 
   const code = 'QW-' +
     crypto.randomBytes(8).toString('hex').toUpperCase();
 
-  await db.execute(
-    `INSERT INTO orders
-      (code, user_id, service, material, qty, address,
-       pickup_date, pickup_time, total, payment_method, review, claim)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', '')`,
-    [
-      code,
-      req.session.user.id,
-      order.service,
-      order.material,
-      order.qty,
-      order.address,
-      order.date,
-      order.time,
-      order.total,
-      order.method
-    ]
-  );
+  const connection = await db.getConnection();
+  let rewardMilestone = null;
+  let discount = 0;
+  let total = order.total;
+
+  try {
+    await connection.beginTransaction();
+    await connection.execute(
+      'SELECT id FROM users WHERE id = ? FOR UPDATE',
+      [req.session.user.id]
+    );
+
+    if (useMemberReward) {
+      const [counts] = await connection.execute(
+        `SELECT COUNT(*) AS completed_count
+         FROM orders
+         WHERE user_id = ?
+           AND payment_status = 'paid'
+           AND stage = 3
+           AND cancelled_at IS NULL`,
+        [req.session.user.id]
+      );
+      const [reserved] = await connection.execute(
+        `SELECT member_reward_milestone
+         FROM orders
+         WHERE user_id = ?
+           AND member_reward_milestone IS NOT NULL
+           AND cancelled_at IS NULL
+         FOR UPDATE`,
+        [req.session.user.id]
+      );
+      const reservedMilestones = new Set(
+        reserved.map(row => Number(row.member_reward_milestone))
+      );
+      const progress = memberProgress(
+        Number(counts[0].completed_count),
+        [...reservedMilestones]
+      );
+
+      rewardMilestone = progress.nextRewardMilestone;
+
+      if (rewardMilestone === null) {
+        await connection.rollback();
+        return apiError(
+          res,
+          409,
+          'Belum ada reward member yang tersedia. Selesaikan 10 pesanan yang sudah dibayar.'
+        );
+      }
+
+      discount = memberDiscount(order.total);
+      total = order.total - discount;
+    }
+
+    await connection.execute(
+      `INSERT INTO orders
+        (code, user_id, service, material, qty, address,
+         pickup_date, pickup_time, total, member_discount,
+         member_reward_milestone, payment_method, review, claim)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', '')`,
+      [
+        code,
+        req.session.user.id,
+        order.service,
+        order.material,
+        order.qty,
+        order.address,
+        order.date,
+        order.time,
+        total,
+        discount,
+        rewardMilestone,
+        order.method
+      ]
+    );
+
+    await insertTrackingEvent(connection, {
+      orderCode: code,
+      type: 'order_created',
+      note: 'Pesanan dibuat.',
+      createdBy: req.session.user.id,
+      latitude: null,
+      longitude: null
+    });
+
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
 
   res.status(201).json({
     order: orderRow(await findOrder(code))
@@ -1400,11 +1816,20 @@ app.patch('/api/admin/orders/:code', requireAdmin, asyncRoute(async (req, res) =
   }
 
   const order = parsed.value;
+  const discountAmount = existing.member_reward_milestone
+    ? memberDiscount(order.total)
+    : 0;
+  const orderTotal = order.total - discountAmount;
+  const paymentDetailsChanged =
+    existing.payment_method !== order.method ||
+    Number(existing.total) !== orderTotal;
 
   await db.execute(
     `UPDATE orders
      SET service = ?, material = ?, qty = ?, address = ?,
-         pickup_date = ?, pickup_time = ?, total = ?, payment_method = ?
+         pickup_date = ?, pickup_time = ?, total = ?, member_discount = ?,
+         payment_method = ?,
+         midtrans_token = ?, midtrans_redirect_url = ?
      WHERE code = ? AND cancelled_at IS NULL`,
     [
       order.service,
@@ -1413,8 +1838,11 @@ app.patch('/api/admin/orders/:code', requireAdmin, asyncRoute(async (req, res) =
       order.address,
       order.date,
       order.time,
-      order.total,
+      orderTotal,
+      discountAmount,
       order.method,
+      paymentDetailsChanged ? null : existing.midtrans_token,
+      paymentDetailsChanged ? null : existing.midtrans_redirect_url,
       code
     ]
   );
@@ -1427,7 +1855,12 @@ app.patch('/api/admin/orders/:code', requireAdmin, asyncRoute(async (req, res) =
 app.post('/api/admin/orders/:code/cancel', requireAdmin, asyncRoute(async (req, res) => {
   const [result] = await db.execute(
     `UPDATE orders
-     SET cancelled_at = UTC_TIMESTAMP(3)
+     SET cancelled_at = UTC_TIMESTAMP(3),
+         member_reward_milestone = IF(
+           payment_status = 'pending',
+           NULL,
+           member_reward_milestone
+         )
      WHERE code = ? AND cancelled_at IS NULL`,
     [String(req.params.code).toUpperCase()]
   );
@@ -1440,6 +1873,10 @@ app.post('/api/admin/orders/:code/cancel', requireAdmin, asyncRoute(async (req, 
     );
   }
 
+  await db.execute(
+    'DELETE FROM order_courier_locations WHERE order_code = ?',
+    [String(req.params.code).toUpperCase()]
+  );
   res.json({ ok: true });
 }));
 
@@ -1517,10 +1954,45 @@ app.patch('/api/orders/:code', requireUser, asyncRoute(async (req, res) => {
       return apiError(res, 400, 'Tahap pesanan tidak valid.');
     }
 
-    await db.execute(
-      'UPDATE orders SET stage = ? WHERE code = ?',
-      [stage, code]
-    );
+    const connection = await db.getConnection();
+    try {
+      await connection.beginTransaction();
+      const [result] = await connection.execute(
+        'UPDATE orders SET stage = ? WHERE code = ? AND stage = ?',
+        [stage, code, order.stage]
+      );
+      if (!result.affectedRows) {
+        await connection.rollback();
+        return apiError(res, 409, 'Status pesanan berubah. Muat ulang sebelum mencoba lagi.');
+      }
+
+      const stageEvent = [
+        'picked_up',
+        'arrived_at_workshop',
+        'quality_check',
+        'delivered'
+      ][stage];
+      await insertTrackingEvent(connection, {
+        orderCode: code,
+        type: stageEvent,
+        note: `Status pesanan diperbarui ke tahap ${stage + 1}.`,
+        createdBy: req.session.user.id,
+        latitude: null,
+        longitude: null
+      });
+      if (stage === 3) {
+        await connection.execute(
+          'DELETE FROM order_courier_locations WHERE order_code = ?',
+          [code]
+        );
+      }
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
 
     return res.json({
       order: orderRow(await findOrder(code))
@@ -1607,11 +2079,24 @@ app.patch('/api/orders/:code', requireUser, asyncRoute(async (req, res) => {
 
 app.get('/api/reviews', requireUser, asyncRoute(async (req, res) => {
   const [reviews] = await db.execute(
-    `SELECT rating, review
+    `SELECT rating, review, review_photo_token AS photoToken
      FROM orders
      WHERE rating > 0 AND review <> ''
      ORDER BY created_at DESC
      LIMIT 20`
+  );
+
+  res.json({ reviews });
+}));
+
+app.get('/api/admin/reviews', requireAdmin, asyncRoute(async (req, res) => {
+  const [reviews] = await db.execute(
+    `SELECT code, rating, review, review_photo_token AS photoToken,
+            created_at AS createdAt
+     FROM orders
+     WHERE rating > 0 AND review <> ''
+     ORDER BY created_at DESC
+     LIMIT 200`
   );
 
   res.json({ reviews });
@@ -1657,6 +2142,11 @@ app.post(
       return apiError(res, 409, 'Pesanan ini sudah dibayar.');
     }
 
+    const enabledPayments = enabledPaymentsFor(order.payment_method);
+    if (!enabledPayments) {
+      return apiError(res, 409, 'Metode pembayaran pesanan tidak didukung.');
+    }
+
     // Gunakan token yang sudah tersimpan jika masih tersedia.
     if (
       order.midtrans_token &&
@@ -1671,6 +2161,7 @@ app.post(
     }
 
     const parameter = {
+      enabled_payments: enabledPayments,
       transaction_details: {
         order_id: code,
         gross_amount: Number(order.total)
@@ -1760,7 +2251,8 @@ app.get(
       code,
       paid: updatedOrder.payment_status === 'paid',
       paymentStatus: updatedOrder.payment_status,
-      transactionStatus: updatedOrder.midtrans_transaction_status
+      transactionStatus: updatedOrder.midtrans_transaction_status,
+      order: orderRow(updatedOrder)
     });
   })
 );
@@ -1947,6 +2439,21 @@ async function initializeDatabase() {
       name: 'payment_updated_at',
       sql: `ALTER TABLE orders
             ADD COLUMN payment_updated_at DATETIME(3) NULL`
+    },
+    {
+      name: 'member_discount',
+      sql: `ALTER TABLE orders
+            ADD COLUMN member_discount INT UNSIGNED NOT NULL DEFAULT 0`
+    },
+    {
+      name: 'member_reward_milestone',
+      sql: `ALTER TABLE orders
+            ADD COLUMN member_reward_milestone INT UNSIGNED NULL`
+    },
+    {
+      name: 'review_photo_token',
+      sql: `ALTER TABLE orders
+            ADD COLUMN review_photo_token CHAR(36) NULL`
     }
   ];
 
@@ -1954,6 +2461,54 @@ async function initializeDatabase() {
     if (!orderColumnNames.has(migration.name)) {
       await db.execute(migration.sql);
     }
+  }
+
+  const [photoColumns] = await db.execute(
+    `SELECT COLUMN_TYPE
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE()
+       AND TABLE_NAME = 'order_photos'
+       AND COLUMN_NAME = 'photo_type'`
+  );
+
+  if (
+    photoColumns.length &&
+    (
+      !photoColumns[0].COLUMN_TYPE.includes("'review'") ||
+      !photoColumns[0].COLUMN_TYPE.includes("'delivery'")
+    )
+  ) {
+    await db.execute(
+      `ALTER TABLE order_photos
+       MODIFY COLUMN photo_type
+       ENUM('before', 'after', 'pickup', 'delivery', 'review') NOT NULL`
+    );
+  }
+
+  const [newIndexes] = await db.execute(
+    `SELECT INDEX_NAME
+     FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE()
+       AND TABLE_NAME = 'orders'
+       AND INDEX_NAME IN (
+         'orders_member_reward_idx',
+         'orders_review_photo_token_idx'
+       )`
+  );
+  const newIndexNames = new Set(newIndexes.map(index => index.INDEX_NAME));
+
+  if (!newIndexNames.has('orders_member_reward_idx')) {
+    await db.execute(
+      `CREATE UNIQUE INDEX orders_member_reward_idx
+       ON orders (user_id, member_reward_milestone)`
+    );
+  }
+
+  if (!newIndexNames.has('orders_review_photo_token_idx')) {
+    await db.execute(
+      `CREATE UNIQUE INDEX orders_review_photo_token_idx
+       ON orders (review_photo_token)`
+    );
   }
 
   // --------------------------------------------------
