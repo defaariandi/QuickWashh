@@ -41,17 +41,18 @@ Penghapusan pesanan bersifat permanen dan menghapus foto pesanan terkait. Menona
 
 Nomor WhatsApp usaha diatur dari **Panel admin → Pengaturan toko → Nomor kontak / WhatsApp**. Pelanggan melihat tautan **WhatsApp admin** setelah masuk. Format yang disarankan adalah `628...` atau `+62...`; nomor lokal `08...` juga otomatis diubah ke format internasional untuk tautan WhatsApp. Nomor awal Quick Wash disetel ke `6282218867729`.
 
-## Database dan aplikasi online (free-tier)
+## Database dan deploy ke Vercel
 
-GitHub menyimpan kode, tetapi GitHub Pages tidak menjalankan API Node.js atau menyimpan rahasia database. Untuk demo online, repo ini menyediakan API Node.js serverless pada `api/[...path].js`.
+GitHub menyimpan kode, tetapi GitHub Pages tidak menjalankan API Node.js atau menyimpan rahasia database. Vercel dapat menyajikan file web dan menjalankan API serverless dari `api/[...path].js`.
 
-1. Buat MySQL-compatible database pada provider yang jelas menampilkan paket **$0** (misalnya TiDB Cloud Serverless jika paket gratis tersedia untuk akun/wilayah Anda). Jangan lanjut jika meminta upgrade atau menampilkan biaya.
-2. Salin kredensial database ke `.env` lokal: `DB_HOST`, `DB_USER`, `DB_PASS`, `DB_NAME`, `DB_PORT`, dan aktifkan `DB_SSL=true` jika provider mewajibkan TLS. Jalankan `npm run setup-db` satu kali untuk membuat tabel.
-3. Hubungkan repo GitHub ini ke host Node/serverless yang menyediakan paket gratis. Set environment variables yang sama di dashboard hosting, `NODE_ENV=production`, `DB_POOL_LIMIT=2`, `SESSION_SECRET`, dan `INITIAL_ADMIN_TOKEN`. Jangan gunakan GitHub Pages untuk aplikasi lengkap.
-4. Pilih paket gratis saja dan pastikan harga **$0** sebelum membuat layanan. Setelah deploy berhasil, host akan memberikan URL website. Paket gratis memiliki batas dan ketentuannya dapat berubah; beberapa paket gratis hanya untuk proyek demo/non-komersial.
-5. Buka URL hosting, buat admin pertama memakai `INITIAL_ADMIN_TOKEN`, lalu hapus token itu dari environment hosting.
+1. Buat MySQL-compatible database. Periksa harga dan batas paket sebelum memilih provider.
+2. Set kredensial database di `.env` lokal (`DB_HOST`, `DB_USER`, `DB_PASS`, `DB_NAME`, `DB_PORT`, `DB_SSL=true` untuk TLS), lalu jalankan `npm run setup-db` satu kali terhadap database tersebut. Vercel Functions tidak menjalankan migrasi saat file API dimuat.
+3. Import repository GitHub ini ke Vercel dengan root directory repository. Vercel mendeteksi `api/[...path].js`; tidak perlu build command khusus untuk API ini.
+4. Tambahkan environment variables di Vercel: `NODE_ENV=production`, `DB_HOST`, `DB_USER`, `DB_PASS`, `DB_NAME`, `DB_PORT`, `DB_SSL=true`, `DB_POOL_LIMIT=2`, `SESSION_SECRET`, `INITIAL_ADMIN_TOKEN`, `MIDTRANS_SERVER_KEY`, `MIDTRANS_CLIENT_KEY`, dan `MIDTRANS_IS_PRODUCTION`. Jangan masukkan nilai rahasia ke Git.
+5. Deploy branch `main`, buka URL HTTPS Vercel, lalu buat admin pertama memakai `INITIAL_ADMIN_TOKEN` dan hapus token itu dari environment setelah setup.
+6. Untuk GPS live, staf/admin membuka tab **Pesanan**, memilih **Mulai berbagi GPS live**, lalu mengizinkan lokasi di browser. Pelanggan melihat lokasi terbaru di **Pesanan saya**. Aplikasi harus dibuka lewat HTTPS; `localhost` juga diizinkan untuk uji lokal.
 
-Jangan bagikan kredensial database, password, atau token di GitHub maupun chat. Belum ada database online yang terhubung sampai Anda membuat database dan mengisi environment variables pada provider.
+Jangan bagikan kredensial database, password, atau token di GitHub maupun chat. Push ke GitHub tidak membuat proyek Vercel atau database secara otomatis; keduanya perlu dihubungkan dan dikonfigurasi terlebih dahulu.
 
 ## Akses akun
 
