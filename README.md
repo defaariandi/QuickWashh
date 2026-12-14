@@ -43,11 +43,11 @@ Nomor WhatsApp usaha diatur dari **Panel admin → Pengaturan toko → Nomor kon
 
 ## Database dan deploy ke Vercel
 
-GitHub menyimpan kode, tetapi GitHub Pages tidak menjalankan API Node.js atau menyimpan rahasia database. Vercel dapat menyajikan file web dan menjalankan API serverless dari `api/[...path].js`.
+GitHub menyimpan kode, tetapi GitHub Pages tidak menjalankan API Node.js atau menyimpan rahasia database. Vercel menyajikan file web statis dari root dan menjalankan API serverless melalui `api/router.js`; `vercel.json` meneruskan permintaan `/api/*` ke fungsi tersebut.
 
 1. Buat MySQL-compatible database. Periksa harga dan batas paket sebelum memilih provider.
 2. Set kredensial database di `.env` lokal (`DB_HOST`, `DB_USER`, `DB_PASS`, `DB_NAME`, `DB_PORT`, `DB_SSL=true` untuk TLS), lalu jalankan `npm run setup-db` satu kali terhadap database tersebut. Vercel Functions tidak menjalankan migrasi saat file API dimuat.
-3. Import repository GitHub ini ke Vercel dengan root directory repository. Vercel mendeteksi `api/[...path].js`; tidak perlu build command khusus untuk API ini.
+3. Import repository GitHub ini ke Vercel dengan root directory repository. Atur **Framework Preset** ke **Other**; tidak perlu build command atau output directory khusus. `vercel.json` mengatur routing API.
 4. Tambahkan environment variables di Vercel: `NODE_ENV=production`, `DB_HOST`, `DB_USER`, `DB_PASS`, `DB_NAME`, `DB_PORT`, `DB_SSL=true`, `DB_POOL_LIMIT=2`, `SESSION_SECRET`, `INITIAL_ADMIN_TOKEN`, `MIDTRANS_SERVER_KEY`, `MIDTRANS_CLIENT_KEY`, dan `MIDTRANS_IS_PRODUCTION`. Jangan masukkan nilai rahasia ke Git.
 5. Deploy branch `main`, buka URL HTTPS Vercel, lalu buat admin pertama memakai `INITIAL_ADMIN_TOKEN` dan hapus token itu dari environment setelah setup.
 6. Untuk GPS live, staf/admin membuka tab **Pesanan**, memilih **Mulai berbagi GPS live**, lalu mengizinkan lokasi di browser. Pelanggan melihat lokasi terbaru di **Pesanan saya**. Aplikasi harus dibuka lewat HTTPS; `localhost` juga diizinkan untuk uji lokal.
