@@ -1,3 +1,4 @@
+
 CREATE TABLE IF NOT EXISTS users (
   id VARCHAR(36) NOT NULL PRIMARY KEY,
   email VARCHAR(254) NOT NULL UNIQUE,
@@ -30,8 +31,18 @@ CREATE TABLE IF NOT EXISTS orders (
   pickup_date DATE NOT NULL,
   pickup_time TIME NOT NULL,
   total INT UNSIGNED NOT NULL,
+
   payment_method ENUM('QRIS', 'E-wallet', 'Transfer bank') NOT NULL,
   payment_status ENUM('pending', 'paid') NOT NULL DEFAULT 'pending',
+
+  -- Data transaksi Midtrans
+  midtrans_token VARCHAR(255) NULL,
+  midtrans_redirect_url VARCHAR(1000) NULL,
+  midtrans_transaction_id VARCHAR(100) NULL,
+  midtrans_transaction_status VARCHAR(40) NULL,
+  midtrans_payment_type VARCHAR(40) NULL,
+  payment_updated_at DATETIME(3) NULL,
+
   stage TINYINT UNSIGNED NOT NULL DEFAULT 0,
   received BOOLEAN NOT NULL DEFAULT FALSE,
   rating TINYINT UNSIGNED NOT NULL DEFAULT 0,
@@ -40,9 +51,13 @@ CREATE TABLE IF NOT EXISTS orders (
   claim_status ENUM('none', 'pending', 'resolved', 'rejected') NOT NULL DEFAULT 'none',
   cancelled_at DATETIME(3) NULL,
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+
   CONSTRAINT orders_user_fk
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT,
+
   INDEX orders_user_created_idx (user_id, created_at DESC),
+  INDEX orders_midtrans_transaction_idx (midtrans_transaction_id),
+
   CHECK (qty BETWEEN 1 AND 10),
   CHECK (total > 0),
   CHECK (stage BETWEEN 0 AND 3),
@@ -86,9 +101,12 @@ CREATE TABLE IF NOT EXISTS order_photos (
   uploaded_by VARCHAR(36) NOT NULL,
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
     ON UPDATE CURRENT_TIMESTAMP(3),
+
   PRIMARY KEY (order_code, photo_type),
+
   CONSTRAINT order_photos_order_fk
     FOREIGN KEY (order_code) REFERENCES orders(code) ON DELETE CASCADE,
+
   CONSTRAINT order_photos_uploader_fk
     FOREIGN KEY (uploaded_by) REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

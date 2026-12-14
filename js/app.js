@@ -1,3 +1,4 @@
+
 /* Quick Wash client: authenticated API-backed application. */
 (function () {
   'use strict';
@@ -12,6 +13,7 @@
   const esc = value => String(value).replace(/[&<>"']/g, char => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[char]));
+
   function whatsappUrl(phone) {
     let digits = String(phone || '').replace(/\D/g, '');
     if (digits.startsWith('00')) digits = digits.slice(2);
@@ -21,6 +23,7 @@
     const message = encodeURIComponent('Halo Quick Wash, saya ingin bertanya tentang layanan.');
     return `https://wa.me/${digits}?text=${message}`;
   }
+
   const serviceFor = id => SERVICES.find(service => service.id === id);
   let currentUser = null;
   let orders = [];
@@ -37,22 +40,144 @@
         credentials: 'same-origin',
         ...options,
         headers: {
-          ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+          ...(options.body && !(options.body instanceof File)
+            ? { 'Content-Type': 'application/json' }
+            : {}),
           ...(options.headers || {})
         }
       });
     } catch {
       throw new Error('Backend tidak dapat dihubungi. Jalankan server Node.js atau buka URL Render, bukan file lokal/Live Server.');
     }
+
     const contentType = response.headers.get('content-type') || '';
     if (!contentType.toLowerCase().includes('application/json')) {
       throw new Error(`API tidak merespons JSON (HTTP ${response.status}). Pastikan server Node.js terbaru berjalan dari folder proyek, bukan Live Server atau hosting statis.`);
     }
+
     let data;
-    try { data = await response.json(); }
-    catch { throw new Error('Respons API tidak valid. Periksa status backend di Render.'); }
+    try {
+      data = await response.json();
+    } catch {
+      throw new Error('Respons API tidak valid. Periksa status backend di Render.');
+    }
+
     if (!response.ok) throw new Error(data.error || 'Permintaan gagal.');
     return data;
+  }
+
+  // Memuat Snap.js dari Midtrans sesuai mode sandbox atau production.
+  function loadMidtransSnap(clientKey, isProduction) {
+    if (!clientKey) {
+      throw new Error('Client Key Midtrans belum dikonfigurasi di server.');
+    }
+
+    if (window.snap) return Promise.resolve();
+
+    return new Promise((resolve, reject) => {
+      const existing = document.querySelector('script[data-midtrans-snap]');
+      if (existing) {
+        existing.addEventListener('load', resolve, { once: true });
+        existing.addEventListener('error', () => reject(
+          new Error('Gagal memuat halaman pembayaran Midtrans.')
+        ), { once: true });
+        return;
+      }
+
+      const script = document.createElement('script');
+      script.src = isProduction
+        ? 'https://app.midtrans.com/snap/snap.js'
+        : 'https://app.sandbox.midtrans.com/snap/snap.js';
+      script.setAttribute('data-client-key', clientKey);
+      script.setAttribute('data-midtrans-snap', 'true');
+      script.onload = resolve;
+      script.onerror = () => reject(
+        new Error('Gagal memuat Snap Midtrans. Periksa koneksi atau pengaturan CSP server.')
+      );
+      document.head.appendChild(script);
+    });
+  }
+
+  // Selalu ambil status pembayaran terbaru dari backend.
+  async function refreshPaymentStatus(code) {
+    const result = await api(
+      `/api/orders/${encodeURIComponent(code)}/payment-status`
+    );
+
+    if (result.order) {
+      updateOrder(result.order);
+      await loadOrders();
+      updateOrder(result.order);
+    }
+
+    return result.order;
+  }
+
+  // Memulai atau melanjutkan pembayaran Midtrans untuk pesanan.
+  async function startMidtransPayment(order) {
+    if (!order || !order.code) {
+      throw new Error('Data pesanan tidak ditemukan.');
+    }
+
+    const result = await api(
+      `/api/orders/${encodeURIComponent(order.code)}/payment`,
+      {
+        method: 'POST',
+        body: JSON.stringify({})
+      }
+    );
+
+    if (!result.snapToken) {
+      throw new Error('Token pembayaran Midtrans tidak diterima dari server.');
+    }
+
+    await loadMidtransSnap(result.clientKey, result.isProduction);
+
+    if (!window.snap || typeof window.snap.pay !== 'function') {
+      throw new Error('Layanan pembayaran Midtrans belum siap.');
+    }
+
+    window.snap.pay(result.snapToken, {
+      onSuccess: async function () {
+        toast('Pembayaran berhasil diproses. Memeriksa status...');
+        try {
+          await refreshPaymentStatus(order.code);
+          await renderTrack(order.code);
+        } catch (error) {
+          toast(`Pembayaran diterima, tetapi status belum dapat diperbarui: ${error.message}`);
+        }
+      },
+
+      onPending: async function () {
+        toast('Pembayaran menunggu penyelesaian. Silakan periksa status pesanan.');
+        try {
+          await refreshPaymentStatus(order.code);
+          await renderTrack(order.code);
+        } catch (error) {
+          toast(error.message);
+        }
+      },
+
+      onError: async function () {
+        toast('Pembayaran belum berhasil. Kamu bisa mencoba lagi.');
+        try {
+          await refreshPaymentStatus(order.code);
+          await renderTrack(order.code);
+        } catch (error) {
+          toast(error.message);
+        }
+      },
+
+      onClose: async function () {
+        toast('Halaman pembayaran ditutup. Pesanan tetap tersimpan.');
+        try {
+          await refreshPaymentStatus(order.code);
+          await renderTrack(order.code);
+        } catch (error) {
+          toast(error.message);
+        }
+      }
+    });
   }
 
   function toast(message) {
@@ -86,11 +211,13 @@
     $('#footer-address').textContent = shopSettings.workshop_address || 'Belum diatur';
     $('#footer-schedule').textContent = shopSettings.pickup_schedule || 'Belum diatur';
     $('#footer-contact').textContent = shopSettings.contact_phone || 'Belum diatur';
+
     const contactUrl = whatsappUrl(shopSettings.contact_phone);
     for (const link of [$('#whatsapp-contact'), $('#footer-whatsapp')]) {
       link.hidden = !contactUrl || currentUser.role !== 'customer';
       if (contactUrl) link.href = contactUrl;
     }
+
     $('#pickup-schedule-hint').textContent = shopSettings.pickup_schedule
       ? `Jadwal jemput: ${shopSettings.pickup_schedule}`
       : 'Jadwal jemput akan dikonfirmasi oleh admin.';
@@ -98,6 +225,7 @@
 
   function renderServices() {
     const activeServices = SERVICES.filter(service => service.active);
+
     $('#service-cards').innerHTML = activeServices.length ? activeServices.map(service => `
       <div class="card">
         <h3>${esc(service.name)}</h3>
@@ -105,11 +233,14 @@
         <div class="price">${rupiah(service.price)} <small>/ pasang</small></div>
         <button class="btn btn-outline btn-sm" data-pick="${esc(service.id)}" type="button">Pilih</button>
       </div>`).join('') : '<p class="card">Layanan belum tersedia.</p>';
+
     $('#service-radios').innerHTML = activeServices.map(service => `
       <label class="radio"><input type="radio" name="service" value="${esc(service.id)}">
         ${esc(service.name)} · ${rupiah(service.price)} / pasang</label>`).join('');
+
     const preferred = activeServices.find(service => draft && service.id === draft.service) ||
       activeServices.find(service => service.id === 'deep') || activeServices[0];
+
     if (preferred) $(`input[name="service"][value="${preferred.id}"]`, form).checked = true;
     updateSummary();
   }
@@ -128,6 +259,7 @@
       invitation: ['Terima undangan staf', 'Terima undangan', 'Masukkan kode undangan yang diberikan admin.'],
       setup: ['Setup admin awal', 'Buat admin pertama', 'Hanya aktif saat belum ada admin dan token setup server tersedia.']
     }[mode];
+
     $('#auth-title').textContent = config[0];
     $('#auth-submit-label').textContent = config[1];
     $('#auth-hint').textContent = config[2];
@@ -144,16 +276,19 @@
     $('#auth-gate').hidden = true;
     $('#app-shell').hidden = false;
     $('#nav-user').textContent = user.email;
+
     const isCustomer = user.role === 'customer';
     $('#customer-nav').hidden = !isCustomer;
     $('#admin-nav').hidden = isCustomer;
     document.body.classList.toggle('admin-mode', !isCustomer);
+
     if (!isCustomer) {
       adminTab = user.role === 'admin' ? 'dashboard' : 'orders';
       if (location.hash !== '#admin') history.replaceState(null, '', '#admin');
     } else if (location.hash === '#admin') {
       history.replaceState(null, '', '#beranda');
     }
+
     try {
       await Promise.all([loadServices(), loadSettings()]);
       await route();
@@ -199,6 +334,7 @@
     const selected = $('input[name="service"]:checked', form);
     return selected ? selected.value : '';
   };
+
   const quantity = () => Math.min(10, Math.max(1, parseInt($('#qty').value, 10) || 1));
 
   function updateSummary() {
@@ -209,6 +345,7 @@
       $('#sum-total').textContent = rupiah(0);
       return;
     }
+
     const total = service.price * quantity();
     $('#sum-service').textContent = `${service.name} × ${quantity()} pasang`;
     $('#sum-price').textContent = rupiah(total);
@@ -245,17 +382,39 @@
     updateSummary();
     saveDraft();
   });
+
   form.addEventListener('submit', event => event.preventDefault());
+
   const today = new Date();
   $('#date').min = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
 
   $('#to-payment').addEventListener('click', () => {
     const error = $('#form-error');
-    if (!selectedService()) { error.textContent = 'Belum ada layanan aktif.'; return; }
+
+    if (!selectedService()) {
+      error.textContent = 'Belum ada layanan aktif.';
+      return;
+    }
+
     const address = $('#address').value.trim();
-    if (!address) { error.textContent = 'Alamat jemput wajib diisi.'; $('#address').focus(); return; }
-    if (!$('#date').value) { error.textContent = 'Pilih tanggal jemput.'; $('#date').focus(); return; }
-    if (!$('#time').value) { error.textContent = 'Pilih jam jemput.'; $('#time').focus(); return; }
+    if (!address) {
+      error.textContent = 'Alamat jemput wajib diisi.';
+      $('#address').focus();
+      return;
+    }
+
+    if (!$('#date').value) {
+      error.textContent = 'Pilih tanggal jemput.';
+      $('#date').focus();
+      return;
+    }
+
+    if (!$('#time').value) {
+      error.textContent = 'Pilih jam jemput.';
+      $('#time').focus();
+      return;
+    }
+
     error.textContent = '';
     saveDraft();
     location.hash = '#bayar';
@@ -266,12 +425,14 @@
       location.hash = '#pesan';
       return;
     }
+
     const service = serviceFor(draft.service);
     if (!service || !service.active) {
       toast('Layanan tersebut sudah tidak aktif. Pilih layanan lain.');
       location.hash = '#pesan';
       return;
     }
+
     $('#pay-code').textContent = 'Kode pesanan dibuat setelah konfirmasi.';
     $('#pay-service').textContent = `${service.name} × ${draft.qty}`;
     $('#pay-when').textContent = `${draft.date}, ${draft.time}`;
@@ -279,10 +440,13 @@
     $('#pay-total').textContent = rupiah(service.price * draft.qty);
   }
 
+  // Buat pesanan, lalu langsung buka pembayaran Midtrans.
   $('#pay-now').addEventListener('click', async () => {
     if (!draft) return;
+
     const button = $('#pay-now');
     button.disabled = true;
+
     try {
       const { order } = await api('/api/orders', {
         method: 'POST',
@@ -292,13 +456,24 @@
           method: $('input[name="pay"]:checked').value
         })
       });
+
       updateOrder(order);
       sessionStorage.setItem(KEY_CURRENT, order.code);
       draft = null;
       form.reset();
       renderServices();
-      toast(`Pesanan tercatat (simulasi pembayaran). Kode: ${order.code}`);
+
+      toast(`Pesanan berhasil dibuat. Kode: ${order.code}`);
       location.hash = '#lacak';
+
+      try {
+        await startMidtransPayment(order);
+      } catch (paymentError) {
+        toast(`Pesanan tersimpan, tetapi pembayaran belum terbuka: ${paymentError.message}`);
+        await loadOrders();
+        updateOrder(order);
+        await renderTrack(order.code);
+      }
     } catch (error) {
       toast(error.message);
     } finally {
@@ -312,12 +487,18 @@
   }
 
   function claimStatusLabel(status) {
-    return { none: 'Belum ada', pending: 'Menunggu', resolved: 'Selesai', rejected: 'Ditolak' }[status] || status;
+    return {
+      none: 'Belum ada',
+      pending: 'Menunggu',
+      resolved: 'Selesai',
+      rejected: 'Ditolak'
+    }[status] || status;
   }
 
   function photoMarkup(order, photoType, large = false) {
     const label = photoType === 'before' ? 'Foto sebelum' : 'Foto sesudah';
     const source = `/api/orders/${encodeURIComponent(order.code)}/photos/${photoType}`;
+
     return `<div class="ph${large ? ' ph-large' : ''}">
       <span data-photo-placeholder>${label} belum diunggah</span>
       <img hidden data-order-photo data-src="${source}" alt="${label} ${esc(order.code)}">
@@ -330,6 +511,7 @@
         image.hidden = false;
         image.parentElement.querySelector('[data-photo-placeholder]').hidden = true;
       }, { once: true });
+
       image.addEventListener('error', () => image.remove(), { once: true });
       image.src = image.dataset.src;
     });
@@ -338,62 +520,127 @@
   async function renderTrack(code) {
     const box = $('#track-result');
     const order = orders.find(item => item.code === code.trim().toUpperCase());
+
     if (!order) {
-      box.innerHTML = code ? '<div class="card"><p>Kode pesanan tidak ditemukan pada akun ini.</p></div>' : '';
+      box.innerHTML = code
+        ? '<div class="card"><p>Kode pesanan tidak ditemukan pada akun ini.</p></div>'
+        : '';
       return;
     }
+
     const service = serviceFor(order.service);
     const staff = ['staff', 'admin'].includes(currentUser.role);
+    const canPay = !staff && !order.paid && !order.cancelledAt;
+
     box.innerHTML = `
       <div class="card">
-        <div class="head"><h2>Pesanan ${esc(order.code)}</h2><span class="badge">${statusLabel(order.stage, order.cancelledAt)}</span></div>
+        <div class="head">
+          <h2>Pesanan ${esc(order.code)}</h2>
+          <span class="badge">${statusLabel(order.stage, order.cancelledAt)}</span>
+        </div>
         <div class="progress">
           ${STAGES.map((stage, index) => `<div class="${index <= order.stage ? 'done' : ''}">
-            <strong>${stage}</strong><span>${index < order.stage ? 'Selesai' : index === order.stage ? 'Sedang berjalan' : 'Menunggu'}</span>
+            <strong>${stage}</strong>
+            <span>${index < order.stage ? 'Selesai' : index === order.stage ? 'Sedang berjalan' : 'Menunggu'}</span>
           </div>`).join('')}
         </div>
       </div>
+
       <div class="tracker-grid">
         <div class="card">
           <h3>Foto kondisi sepatu</h3>
-          <div class="ba-grid mt-sm">${photoMarkup(order, 'before')}${photoMarkup(order, 'after')}</div>
+          <div class="ba-grid mt-sm">
+            ${photoMarkup(order, 'before')}
+            ${photoMarkup(order, 'after')}
+          </div>
           <p>Label sepatu: ${esc(order.code)}-A</p>
         </div>
+
         <div class="card">
           <h3>Informasi</h3>
-          <p>${esc(service.name)} × ${order.qty} pasang · ${esc(order.material)} · ${rupiah(order.total)}</p>
+          <p>${esc(service ? service.name : order.service)} × ${order.qty} pasang · ${esc(order.material)} · ${rupiah(order.total)}</p>
           <p>Jemput: ${esc(order.date)} ${esc(order.time)}</p>
           <p>Estimasi selesai: <strong>${estimate(order)}</strong></p>
-          <p>Status pembayaran: ${order.paid ? 'Tercatat lunas' : 'Belum diverifikasi (simulasi)'}</p>
+          <p>Status pembayaran:
+            <strong>${order.paid ? 'Lunas' : 'Belum dibayar / menunggu verifikasi'}</strong>
+          </p>
+
           <div class="actions">
-            ${staff && order.stage < 3 && !order.cancelledAt ? '<button class="btn btn-sm" id="advance-btn" type="button">Majukan status</button>' : ''}
-            ${order.stage >= 3 && !order.cancelledAt && !staff ? '<button class="btn btn-sm" id="result-btn" type="button">Lihat hasil & beri ulasan</button>' : ''}
+            ${canPay ? '<button class="btn btn-sm" id="retry-payment-btn" type="button">Lanjutkan pembayaran</button>' : ''}
+            <button class="btn btn-outline btn-sm" id="refresh-payment-btn" type="button">Perbarui status pembayaran</button>
+            ${staff && order.stage < 3 && !order.cancelledAt
+              ? '<button class="btn btn-sm" id="advance-btn" type="button">Majukan status</button>'
+              : ''}
+            ${order.stage >= 3 && !order.cancelledAt && !staff
+              ? '<button class="btn btn-sm" id="result-btn" type="button">Lihat hasil & beri ulasan</button>'
+              : ''}
           </div>
         </div>
       </div>`;
+
     activateOrderPhotos(box);
+
+    const retryPayment = $('#retry-payment-btn');
+    if (retryPayment) {
+      retryPayment.onclick = async () => {
+        retryPayment.disabled = true;
+        try {
+          await startMidtransPayment(order);
+        } catch (error) {
+          toast(error.message);
+        } finally {
+          if (retryPayment.isConnected) retryPayment.disabled = false;
+        }
+      };
+    }
+
+    const refreshPayment = $('#refresh-payment-btn');
+    if (refreshPayment) {
+      refreshPayment.onclick = async () => {
+        refreshPayment.disabled = true;
+        try {
+          const updated = await refreshPaymentStatus(order.code);
+          toast(updated && updated.paid
+            ? 'Pembayaran sudah lunas.'
+            : 'Status pembayaran berhasil diperbarui.');
+          await renderTrack(order.code);
+        } catch (error) {
+          toast(error.message);
+        } finally {
+          if (refreshPayment.isConnected) refreshPayment.disabled = false;
+        }
+      };
+    }
+
     const advance = $('#advance-btn');
-    if (advance) advance.onclick = async () => {
-      advance.disabled = true;
-      try {
-        const { order: updated } = await api(`/api/orders/${encodeURIComponent(order.code)}`, {
-          method: 'PATCH',
-          body: JSON.stringify({ stage: order.stage + 1 })
-        });
-        updateOrder(updated);
-        toast(`Status diperbarui: ${statusLabel(updated.stage)}`);
-        if (location.hash === '#admin') renderAdmin();
-        else renderTrack(order.code);
-      } catch (error) {
-        toast(error.message);
-        advance.disabled = false;
-      }
-    };
+    if (advance) {
+      advance.onclick = async () => {
+        advance.disabled = true;
+        try {
+          const { order: updated } = await api(`/api/orders/${encodeURIComponent(order.code)}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ stage: order.stage + 1 })
+          });
+
+          updateOrder(updated);
+          toast(`Status diperbarui: ${statusLabel(updated.stage)}`);
+
+          if (location.hash === '#admin') renderAdmin();
+          else renderTrack(order.code);
+        } catch (error) {
+          toast(error.message);
+          advance.disabled = false;
+        }
+      };
+    }
+
     const resultButton = $('#result-btn');
-    if (resultButton) resultButton.onclick = () => {
-      sessionStorage.setItem(KEY_CURRENT, order.code);
-      location.hash = '#hasil';
-    };
+    if (resultButton) {
+      resultButton.onclick = () => {
+        sessionStorage.setItem(KEY_CURRENT, order.code);
+        location.hash = '#hasil';
+      };
+    }
   }
 
   function renderCustomerOrders() {
@@ -401,24 +648,29 @@
     const isCustomer = currentUser.role === 'customer';
     panel.hidden = !isCustomer;
     if (!isCustomer) return;
+
     const list = $('#customer-orders');
     list.innerHTML = orders.length ? `
-      <div class="customer-order-list">${orders.map(order => {
-        const service = serviceFor(order.service);
-        return `<div class="customer-order-item">
-          <div>
-            <strong>${esc(order.code)} · ${statusLabel(order.stage, order.cancelledAt)}</strong>
-            <p>${esc(service ? service.name : order.service)} × ${order.qty} · ${rupiah(order.total)}</p>
-            <p>Jemput: ${esc(order.date)} ${esc(order.time)}</p>
-          </div>
-          <button class="btn btn-outline btn-sm" data-customer-order="${esc(order.code)}" type="button">Lihat status</button>
-        </div>`;
-      }).join('')}</div>` : '<p>Belum ada pesanan. Pesanan yang dibuat di akun ini akan tampil di sini.</p>';
+      <div class="customer-order-list">
+        ${orders.map(order => {
+          const service = serviceFor(order.service);
+          return `<div class="customer-order-item">
+            <div>
+              <strong>${esc(order.code)} · ${statusLabel(order.stage, order.cancelledAt)}</strong>
+              <p>${esc(service ? service.name : order.service)} × ${order.qty} · ${rupiah(order.total)}</p>
+              <p>Jemput: ${esc(order.date)} ${esc(order.time)}</p>
+              <p>Pembayaran: ${order.paid ? 'Lunas' : 'Belum lunas'}</p>
+            </div>
+            <button class="btn btn-outline btn-sm" data-customer-order="${esc(order.code)}" type="button">Lihat status</button>
+          </div>`;
+        }).join('')}
+      </div>` : '<p>Belum ada pesanan. Pesanan yang dibuat di akun ini akan tampil di sini.</p>';
   }
 
   $('#customer-orders').addEventListener('click', event => {
     const button = event.target.closest('[data-customer-order]');
     if (!button) return;
+
     const code = button.dataset.customerOrder;
     sessionStorage.setItem(KEY_CURRENT, code);
     $('#track-code').value = code;
@@ -428,11 +680,14 @@
   $('#refresh-orders-btn').addEventListener('click', async event => {
     const button = event.currentTarget;
     button.disabled = true;
+
     try {
       await loadOrders();
       renderCustomerOrders();
+
       const code = $('#track-code').value.trim().toUpperCase();
       if (code) await renderTrack(code);
+
       toast('Status pesanan diperbarui.');
     } catch (error) {
       toast(error.message);
@@ -443,8 +698,16 @@
 
   function estimate(order) {
     const date = new Date(`${order.date}T00:00:00`);
-    date.setDate(date.getDate() + (order.service === 'fast' ? 1 : order.service === 'deep' ? 3 : 7));
-    return date.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+    date.setDate(date.getDate() + (
+      order.service === 'fast' ? 1 :
+      order.service === 'deep' ? 3 : 7
+    ));
+
+    return date.toLocaleDateString('id-ID', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric'
+    });
   }
 
   $('#track-btn').addEventListener('click', () => {
@@ -454,6 +717,7 @@
       renderTrack(code);
     }
   });
+
   $('#track-code').addEventListener('keydown', event => {
     if (event.key === 'Enter') {
       event.preventDefault();
@@ -465,25 +729,38 @@
     const code = sessionStorage.getItem(KEY_CURRENT) || '';
     const order = orders.find(item => item.code === code);
     const box = $('#result-box');
+
     if (!order || order.stage < 3 || order.cancelledAt) {
       box.innerHTML = '<div class="card"><p>Pesanan belum selesai atau tidak ditemukan. <a href="#lacak"><u>Lacak pesanan</u></a>.</p></div>';
       return;
     }
+
     box.innerHTML = `
       <div class="card">
         <h2>Pesanan ${esc(order.code)} selesai</h2>
-        <div class="ba-grid">${photoMarkup(order, 'before', true)}${photoMarkup(order, 'after', true)}</div>
+        <div class="ba-grid">
+          ${photoMarkup(order, 'before', true)}
+          ${photoMarkup(order, 'after', true)}
+        </div>
         <div class="ba-grid"><strong>Sebelum</strong><strong>Sesudah</strong></div>
-        <button class="btn" id="confirm-btn" type="button" ${order.received ? 'disabled' : ''}>${order.received ? 'Sudah dikonfirmasi' : 'Konfirmasi terima'}</button>
+        <button class="btn" id="confirm-btn" type="button" ${order.received ? 'disabled' : ''}>
+          ${order.received ? 'Sudah dikonfirmasi' : 'Konfirmasi terima'}
+        </button>
       </div>
+
       <div class="two-col mt-lg">
         <div class="card">
           <h3>Beri rating</h3>
-          <div class="rating" id="rating">${[1, 2, 3, 4, 5].map(number => `<button type="button" data-n="${number}" class="${number <= order.rating ? 'on' : ''}" aria-label="${number} bintang">★</button>`).join('')}</div>
+          <div class="rating" id="rating">
+            ${[1, 2, 3, 4, 5].map(number => `
+              <button type="button" data-n="${number}" class="${number <= order.rating ? 'on' : ''}" aria-label="${number} bintang">★</button>
+            `).join('')}
+          </div>
           <label for="review-text">Ulasan</label>
           <textarea id="review-text" maxlength="1000" placeholder="Ceritakan hasil cuci sepatumu">${esc(order.review)}</textarea>
           <button class="btn mt-md" id="review-btn" type="button">Kirim ulasan</button>
         </div>
+
         <div class="card">
           <h3>Ada masalah?</h3>
           <p>Klaim akan dicatat untuk ditinjau admin. Syarat dan nilai kompensasi perlu dikonfigurasi pemilik usaha.</p>
@@ -493,14 +770,18 @@
           <button class="btn btn-sm mt-xs" id="reorder-btn" type="button">Pesan lagi</button>
         </div>
       </div>`;
-    activateOrderPhotos(box);
 
+    activateOrderPhotos(box);
     selectedRating = order.rating;
+
     $('#rating').addEventListener('click', event => {
       const button = event.target.closest('[data-n]');
       if (!button) return;
+
       selectedRating = Number(button.dataset.n);
-      $$('#rating button').forEach(item => item.classList.toggle('on', Number(item.dataset.n) <= selectedRating));
+      $$('#rating button').forEach(item => {
+        item.classList.toggle('on', Number(item.dataset.n) <= selectedRating);
+      });
     });
 
     async function saveOrder(fields, successMessage) {
@@ -509,23 +790,46 @@
           method: 'PATCH',
           body: JSON.stringify(fields)
         });
+
         updateOrder(updated);
         toast(successMessage);
         await renderReviews();
+
         if (fields.received !== undefined) renderResult();
       } catch (error) {
         toast(error.message);
       }
     }
 
-    $('#confirm-btn').onclick = () => saveOrder({ received: true }, 'Penerimaan dikonfirmasi.');
+    $('#confirm-btn').onclick = () => saveOrder(
+      { received: true },
+      'Penerimaan dikonfirmasi.'
+    );
+
     $('#review-btn').onclick = () => {
-      if (!selectedRating) { toast('Pilih rating bintang terlebih dahulu.'); return; }
-      saveOrder({ rating: selectedRating, review: $('#review-text').value.trim() }, 'Terima kasih atas ulasanmu.');
+      if (!selectedRating) {
+        toast('Pilih rating bintang terlebih dahulu.');
+        return;
+      }
+
+      saveOrder(
+        { rating: selectedRating, review: $('#review-text').value.trim() },
+        'Terima kasih atas ulasanmu.'
+      );
     };
-    $('#claim-btn').onclick = () => saveOrder({ claim: $('#claim-text').value.trim() }, 'Klaim dicatat untuk ditinjau admin.');
+
+    $('#claim-btn').onclick = () => saveOrder(
+      { claim: $('#claim-text').value.trim() },
+      'Klaim dicatat untuk ditinjau admin.'
+    );
+
     $('#reorder-btn').onclick = () => {
-      draft = { service: order.service, material: order.material, qty: order.qty, address: order.address };
+      draft = {
+        service: order.service,
+        material: order.material,
+        qty: order.qty,
+        address: order.address
+      };
       location.hash = '#pesan';
     };
   }
@@ -535,17 +839,21 @@
       location.hash = '#beranda';
       return;
     }
+
     const isAdmin = currentUser.role === 'admin';
     $('#admin-tabs').hidden = !isAdmin;
     if (!isAdmin) adminTab = 'orders';
+
     $$('#admin-tabs [data-admin-tab]').forEach(button => {
       button.hidden = !isAdmin;
       button.setAttribute('aria-selected', String(button.dataset.adminTab === adminTab));
     });
+
     const content = $('#admin-content');
 
     if (adminTab === 'orders') {
       await loadOrders();
+
       content.innerHTML = `
         ${isAdmin ? `<div class="card">
           <h2>Undang staf</h2>
@@ -555,23 +863,37 @@
           <div id="invite-output" hidden></div>
         </div>` : ''}
         <div class="admin-orders" id="admin-orders"></div>`;
+
       const list = $('#admin-orders', content);
+
       list.innerHTML = orders.length ? orders.map(order => {
         const service = serviceFor(order.service);
         const serviceName = service ? service.name : order.service;
+
         const serviceOptions = SERVICES.filter(item => item.active).map(item =>
           `<option value="${esc(item.id)}" ${item.id === order.service ? 'selected' : ''}>${esc(item.name)}</option>`
         );
+
         if (service && !service.active) {
-          serviceOptions.unshift(`<option value="${esc(service.id)}" selected disabled>${esc(service.name)} (nonaktif)</option>`);
+          serviceOptions.unshift(
+            `<option value="${esc(service.id)}" selected disabled>${esc(service.name)} (nonaktif)</option>`
+          );
         }
+
         return `
           <article class="card admin-order" data-order-code="${esc(order.code)}">
             <div class="admin-order-details">
               <h2>${esc(order.code)} · ${statusLabel(order.stage, order.cancelledAt)}</h2>
-              <p>${esc(serviceName)} × ${order.qty} · ${rupiah(order.total)} · ${esc(order.method)} (simulasi)</p>
+              <p>
+                ${esc(serviceName)} × ${order.qty} · ${rupiah(order.total)} ·
+                ${esc(order.method)} · Pembayaran ${order.paid ? 'lunas' : 'belum lunas'}
+              </p>
               <p>${esc(order.date)} ${esc(order.time)} · ${esc(order.address)}</p>
-              ${order.claim ? `<p><strong>Klaim (${esc(claimStatusLabel(order.claimStatus))}):</strong> ${esc(order.claim)}</p>` : ''}
+
+              ${order.claim ? `
+                <p><strong>Klaim (${esc(claimStatusLabel(order.claimStatus))}):</strong> ${esc(order.claim)}</p>
+              ` : ''}
+
               ${isAdmin ? `
                 <details class="mt-sm">
                   <summary>Edit detail pesanan</summary>
@@ -595,6 +917,7 @@
                   <button class="btn btn-sm" data-save-order type="button" ${order.cancelledAt ? 'disabled' : ''}>Simpan perubahan</button>
                 </details>
               ` : ''}
+
               ${isAdmin && order.claim ? `
                 <div class="actions">
                   <label>Status klaim<select data-claim-status>
@@ -605,67 +928,101 @@
                   <button class="btn btn-outline btn-sm" data-save-claim type="button">Simpan status klaim</button>
                 </div>
               ` : ''}
+
               <div class="admin-photo">
-                <div>${photoMarkup(order, 'before')}
+                <div>
+                  ${photoMarkup(order, 'before')}
                   <input type="file" data-photo-input="before" accept="image/jpeg,image/png,image/webp">
                   <button class="btn btn-outline btn-sm" data-upload-photo="before" type="button">Unggah foto sebelum</button>
                 </div>
-                <div>${photoMarkup(order, 'after')}
+                <div>
+                  ${photoMarkup(order, 'after')}
                   <input type="file" data-photo-input="after" accept="image/jpeg,image/png,image/webp">
                   <button class="btn btn-outline btn-sm" data-upload-photo="after" type="button">Unggah foto sesudah</button>
                 </div>
               </div>
             </div>
+
             <div class="admin-order-actions">
-              <button class="btn btn-sm" data-admin-order="${esc(order.code)}" type="button" ${order.stage >= 3 || order.cancelledAt ? 'disabled' : ''}>
+              <button class="btn btn-sm" data-admin-order="${esc(order.code)}" type="button"
+                ${order.stage >= 3 || order.cancelledAt ? 'disabled' : ''}>
                 ${order.cancelledAt ? 'Dibatalkan' : order.stage >= 3 ? 'Selesai' : 'Majukan status'}
               </button>
-              ${isAdmin && !order.cancelledAt ? `<button class="btn btn-outline btn-sm" data-cancel-order type="button">Batalkan</button>` : ''}
-              ${isAdmin ? `<button class="btn btn-outline btn-sm" data-delete-order type="button">Hapus permanen</button>` : ''}
+              ${isAdmin && !order.cancelledAt
+                ? `<button class="btn btn-outline btn-sm" data-cancel-order type="button">Batalkan</button>`
+                : ''}
+              ${isAdmin
+                ? `<button class="btn btn-outline btn-sm" data-delete-order type="button">Hapus permanen</button>`
+                : ''}
             </div>
           </article>`;
       }).join('') : '<div class="card"><p>Belum ada pesanan.</p></div>';
+
       activateOrderPhotos(content);
       return;
     }
 
     if (!isAdmin) return;
+
     if (adminTab === 'dashboard') {
       const { dashboard } = await api('/api/admin/dashboard');
+
       content.innerHTML = `
         <div class="admin-grid">
           <div class="card admin-stat"><span>Total pesanan</span><strong>${dashboard.orderCount}</strong></div>
           <div class="card admin-stat"><span>Dibatalkan</span><strong>${dashboard.cancelledCount}</strong></div>
           <div class="card admin-stat"><span>Pelanggan</span><strong>${dashboard.customerCount}</strong></div>
-          <div class="card admin-stat"><span>Nilai pesanan (simulasi)</span><strong>${rupiah(dashboard.orderValue)}</strong></div>
+          <div class="card admin-stat"><span>Nilai pesanan</span><strong>${rupiah(dashboard.orderValue)}</strong></div>
         </div>
-        <div class="card"><h2>Status pesanan</h2>
-          <div class="admin-grid">${STAGES.map((stage, index) => `
-            <div><strong>${stage}</strong><br><span>${dashboard.byStage[index]} pesanan</span></div>
-          `).join('')}</div>
-        </div>
-        <p class="hint">Pembayaran di aplikasi masih simulasi; angka bukan pendapatan transaksi nyata.</p>`;
+        <div class="card">
+          <h2>Status pesanan</h2>
+          <div class="admin-grid">
+            ${STAGES.map((stage, index) => `
+              <div><strong>${stage}</strong><br><span>${dashboard.byStage[index]} pesanan</span></div>
+            `).join('')}
+          </div>
+        </div>`;
       return;
     }
 
     if (adminTab === 'customers') {
       const { customers } = await api('/api/admin/customers');
+
       content.innerHTML = customers.length ? `
-        <div class="card admin-table-wrap">        <table class="admin-table">
-          <thead><tr><th>Email</th><th>Bergabung</th><th>Status</th><th>Pesanan</th><th>Nilai pesanan (simulasi)</th><th>Aksi</th></tr></thead>
-          <tbody>${customers.map(customer => `
-            <tr><td>${esc(customer.email)}</td><td>${esc(customer.createdAt)}</td>
-              <td>${customer.active ? 'Aktif' : 'Nonaktif'}</td>
-              <td>${customer.orderCount}</td><td>${rupiah(customer.orderValue)}</td>
-              <td><button class="btn btn-outline btn-sm" data-toggle-customer="${esc(customer.id)}"
-                data-next-active="${!customer.active}" type="button">${customer.active ? 'Nonaktifkan' : 'Aktifkan'}</button></td></tr>
-          `).join('')}</tbody>
-        </table></div>` : '<div class="card"><p>Belum ada pelanggan terdaftar.</p></div>';
+        <div class="card admin-table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Email</th><th>Bergabung</th><th>Status</th>
+                <th>Pesanan</th><th>Nilai pesanan</th><th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${customers.map(customer => `
+                <tr>
+                  <td>${esc(customer.email)}</td>
+                  <td>${esc(customer.createdAt)}</td>
+                  <td>${customer.active ? 'Aktif' : 'Nonaktif'}</td>
+                  <td>${customer.orderCount}</td>
+                  <td>${rupiah(customer.orderValue)}</td>
+                  <td>
+                    <button class="btn btn-outline btn-sm"
+                      data-toggle-customer="${esc(customer.id)}"
+                      data-next-active="${!customer.active}" type="button">
+                      ${customer.active ? 'Nonaktifkan' : 'Aktifkan'}
+                    </button>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>` : '<div class="card"><p>Belum ada pelanggan terdaftar.</p></div>';
       return;
     }
 
     if (adminTab === 'services') {
       const { services } = await api('/api/admin/services');
+
       content.innerHTML = `
         <p class="hint">Admin dapat mengubah nama, deskripsi, harga, dan status layanan. Minimal satu layanan harus aktif.</p>
         <form class="card" id="new-service-form">
@@ -677,6 +1034,7 @@
           </div>
           <button class="btn btn-sm" type="submit">Tambah layanan</button>
         </form>
+
         ${services.map(service => `
           <article class="card admin-service" data-service-id="${esc(service.id)}">
             <div><label>Nama layanan<input type="text" data-service-name maxlength="80" value="${esc(service.name)}"></label></div>
@@ -691,16 +1049,29 @@
 
     if (adminTab === 'staff') {
       const { staff } = await api('/api/admin/staff');
+
       content.innerHTML = staff.length ? `
-        <div class="card admin-table-wrap"><table class="admin-table">
-          <thead><tr><th>Email staf</th><th>Bergabung</th><th>Status</th><th>Aksi</th></tr></thead>
-          <tbody>${staff.map(member => `
-            <tr><td>${esc(member.email)}</td><td>${esc(member.createdAt)}</td>
-              <td>${member.active ? 'Aktif' : 'Nonaktif'}</td>
-              <td><button class="btn btn-outline btn-sm" data-toggle-staff="${esc(member.id)}"
-                data-next-active="${!member.active}" type="button">${member.active ? 'Nonaktifkan' : 'Aktifkan'}</button></td></tr>
-          `).join('')}</tbody>
-        </table></div>` : '<div class="card"><p>Belum ada akun staf. Gunakan undangan pada tab Pesanan.</p></div>';
+        <div class="card admin-table-wrap">
+          <table class="admin-table">
+            <thead><tr><th>Email staf</th><th>Bergabung</th><th>Status</th><th>Aksi</th></tr></thead>
+            <tbody>
+              ${staff.map(member => `
+                <tr>
+                  <td>${esc(member.email)}</td>
+                  <td>${esc(member.createdAt)}</td>
+                  <td>${member.active ? 'Aktif' : 'Nonaktif'}</td>
+                  <td>
+                    <button class="btn btn-outline btn-sm"
+                      data-toggle-staff="${esc(member.id)}"
+                      data-next-active="${!member.active}" type="button">
+                      ${member.active ? 'Nonaktifkan' : 'Aktifkan'}
+                    </button>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>` : '<div class="card"><p>Belum ada akun staf. Gunakan undangan pada tab Pesanan.</p></div>';
       return;
     }
 
@@ -719,21 +1090,34 @@
 
     if (adminTab === 'reports') {
       const { reports } = await api('/api/admin/reports');
+
       content.innerHTML = `
-        <p class="hint">Ringkasan 12 bulan terakhir. Nilai pesanan adalah simulasi, bukan pembayaran yang sudah diterima.</p>
-        ${reports.length ? `<div class="card admin-table-wrap"><table class="admin-table">
-          <thead><tr><th>Bulan</th><th>Pesanan</th><th>Selesai</th><th>Nilai pesanan (simulasi)</th></tr></thead>
-          <tbody>${reports.map(report => `
-            <tr><td>${esc(report.month)}</td><td>${report.orderCount}</td>
-              <td>${report.completedCount}</td><td>${rupiah(report.orderValue)}</td></tr>
-          `).join('')}</tbody>
-        </table></div>` : '<div class="card"><p>Belum ada data pesanan untuk dilaporkan.</p></div>'}`;
+        <p class="hint">Ringkasan 12 bulan terakhir.</p>
+        ${reports.length ? `
+          <div class="card admin-table-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr><th>Bulan</th><th>Pesanan</th><th>Selesai</th><th>Nilai pesanan</th></tr>
+              </thead>
+              <tbody>
+                ${reports.map(report => `
+                  <tr>
+                    <td>${esc(report.month)}</td>
+                    <td>${report.orderCount}</td>
+                    <td>${report.completedCount}</td>
+                    <td>${rupiah(report.orderValue)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>` : '<div class="card"><p>Belum ada data pesanan untuk dilaporkan.</p></div>'}`;
     }
   }
 
   $('#admin-tabs').addEventListener('click', event => {
     const button = event.target.closest('[data-admin-tab]');
     if (!button || currentUser.role !== 'admin') return;
+
     adminTab = button.dataset.adminTab;
     renderAdmin().catch(error => toast(error.message));
   });
@@ -741,12 +1125,14 @@
   $('#admin-content').addEventListener('click', async event => {
     const button = event.target.closest('button');
     if (!button) return;
+
     try {
       if (button.hasAttribute('data-invite-staff')) {
         const { token, expiresInDays } = await api('/api/auth/invitations', {
           method: 'POST',
           body: JSON.stringify({})
         });
+
         const output = $('#invite-output');
         output.hidden = false;
         output.innerHTML = `<p>Salin kode ini dan berikan kepada staf. Berlaku ${expiresInDays} hari:</p><code></code> <button class="btn btn-outline btn-sm" data-copy-invite type="button">Salin kode</button>`;
@@ -762,11 +1148,14 @@
 
       if (button.dataset.toggleCustomer) {
         const active = button.dataset.nextActive === 'true';
+
         if (!active && !window.confirm('Nonaktifkan akun pelanggan ini? Pelanggan tidak dapat masuk sampai diaktifkan kembali.')) return;
+
         await api(`/api/admin/customers/${encodeURIComponent(button.dataset.toggleCustomer)}`, {
           method: 'PATCH',
           body: JSON.stringify({ active })
         });
+
         toast(active ? 'Akun pelanggan diaktifkan.' : 'Akun pelanggan dinonaktifkan.');
         await renderAdmin();
         return;
@@ -774,11 +1163,14 @@
 
       if (button.dataset.toggleStaff) {
         const active = button.dataset.nextActive === 'true';
+
         if (!active && !window.confirm('Nonaktifkan akun staf ini?')) return;
+
         await api(`/api/admin/staff/${encodeURIComponent(button.dataset.toggleStaff)}`, {
           method: 'PATCH',
           body: JSON.stringify({ active })
         });
+
         toast(active ? 'Akun staf diaktifkan.' : 'Akun staf dinonaktifkan.');
         await renderAdmin();
         return;
@@ -787,11 +1179,14 @@
       if (button.dataset.adminOrder) {
         const order = orders.find(item => item.code === button.dataset.adminOrder);
         if (!order) return;
+
         button.disabled = true;
+
         const { order: updated } = await api(`/api/orders/${encodeURIComponent(order.code)}`, {
           method: 'PATCH',
           body: JSON.stringify({ stage: order.stage + 1 })
         });
+
         updateOrder(updated);
         toast(`Status diperbarui: ${statusLabel(updated.stage, updated.cancelledAt)}`);
         await renderAdmin();
@@ -809,11 +1204,14 @@
           time: $('[data-order-time]', card).value,
           address: $('[data-order-address]', card).value
         };
+
         button.disabled = true;
+
         const { order } = await api(`/api/admin/orders/${encodeURIComponent(card.dataset.orderCode)}`, {
           method: 'PATCH',
           body: JSON.stringify(body)
         });
+
         updateOrder(order);
         toast('Detail pesanan diperbarui.');
         await renderAdmin();
@@ -823,10 +1221,12 @@
       if (button.hasAttribute('data-cancel-order')) {
         const card = button.closest('[data-order-code]');
         if (!window.confirm(`Batalkan pesanan ${card.dataset.orderCode}?`)) return;
+
         await api(`/api/admin/orders/${encodeURIComponent(card.dataset.orderCode)}/cancel`, {
           method: 'POST',
           body: JSON.stringify({})
         });
+
         toast('Pesanan dibatalkan.');
         await renderAdmin();
         return;
@@ -834,11 +1234,14 @@
 
       if (button.hasAttribute('data-delete-order')) {
         const card = button.closest('[data-order-code]');
+
         if (!window.confirm(`Hapus permanen pesanan ${card.dataset.orderCode} beserta foto terkait? Tindakan ini tidak dapat dibatalkan.`)) return;
+
         await api(`/api/admin/orders/${encodeURIComponent(card.dataset.orderCode)}`, {
           method: 'DELETE',
           body: JSON.stringify({})
         });
+
         toast('Pesanan dihapus permanen.');
         await renderAdmin();
         return;
@@ -846,10 +1249,14 @@
 
       if (button.hasAttribute('data-save-claim')) {
         const card = button.closest('[data-order-code]');
+
         await api(`/api/admin/orders/${encodeURIComponent(card.dataset.orderCode)}/claim`, {
           method: 'PATCH',
-          body: JSON.stringify({ claimStatus: $('[data-claim-status]', card).value })
+          body: JSON.stringify({
+            claimStatus: $('[data-claim-status]', card).value
+          })
         });
+
         toast('Status klaim diperbarui.');
         await renderAdmin();
         return;
@@ -859,14 +1266,25 @@
         const card = button.closest('[data-order-code]');
         const input = $(`[data-photo-input="${button.dataset.uploadPhoto}"]`, card);
         const file = input.files[0];
-        if (!file) { toast('Pilih foto terlebih dahulu.'); return; }
-        if (file.size > 3 * 1024 * 1024) { toast('Ukuran foto maksimal 3 MB.'); return; }
+
+        if (!file) {
+          toast('Pilih foto terlebih dahulu.');
+          return;
+        }
+
+        if (file.size > 3 * 1024 * 1024) {
+          toast('Ukuran foto maksimal 3 MB.');
+          return;
+        }
+
         button.disabled = true;
+
         await api(`/api/orders/${encodeURIComponent(card.dataset.orderCode)}/photos/${button.dataset.uploadPhoto}`, {
           method: 'POST',
           body: file,
           headers: { 'Content-Type': file.type }
         });
+
         toast('Foto berhasil disimpan.');
         await renderAdmin();
         return;
@@ -880,11 +1298,14 @@
           price: Number($('[data-service-price]', card).value),
           active: $('[data-service-active]', card).checked
         };
+
         button.disabled = true;
+
         await api(`/api/admin/services/${encodeURIComponent(card.dataset.serviceId)}`, {
           method: 'PATCH',
           body: JSON.stringify(body)
         });
+
         await loadServices();
         toast('Layanan berhasil diperbarui.');
         await renderAdmin();
@@ -898,9 +1319,12 @@
   $('#admin-content').addEventListener('submit', async event => {
     const form = event.target;
     if (!['new-service-form', 'shop-settings-form'].includes(form.id)) return;
+
     event.preventDefault();
+
     const button = $('button[type="submit"]', form);
     if (button) button.disabled = true;
+
     try {
       if (form.id === 'new-service-form') {
         await api('/api/admin/services', {
@@ -911,11 +1335,13 @@
             price: Number(form.elements.namedItem('price').value)
           })
         });
+
         await loadServices();
         toast('Layanan baru ditambahkan.');
         await renderAdmin();
         return;
       }
+
       await api('/api/admin/settings', {
         method: 'PATCH',
         body: JSON.stringify({
@@ -925,6 +1351,7 @@
           pickupSchedule: form.elements.namedItem('pickupSchedule').value
         })
       });
+
       await loadSettings();
       toast('Pengaturan toko disimpan.');
       await renderAdmin();
@@ -942,12 +1369,15 @@
     hasil: 'view-hasil',
     admin: 'view-admin'
   };
+
   const ANCHORS = ['layanan', 'cara-kerja', 'garansi', 'review'];
 
   async function route() {
     if (!currentUser) return;
+
     let hash = location.hash.replace('#', '') || 'beranda';
     let anchor = null;
+
     if (currentUser.role !== 'customer' && hash !== 'admin') {
       hash = 'admin';
       history.replaceState(null, '', '#admin');
@@ -955,33 +1385,48 @@
       hash = 'beranda';
       history.replaceState(null, '', '#beranda');
     }
-    if (ANCHORS.includes(hash)) { anchor = hash; hash = 'beranda'; }
-    if (!VIEWS[hash] || (hash === 'admin' && !['staff', 'admin'].includes(currentUser.role)) ||
+
+    if (ANCHORS.includes(hash)) {
+      anchor = hash;
+      hash = 'beranda';
+    }
+
+    if (!VIEWS[hash] ||
+        (hash === 'admin' && !['staff', 'admin'].includes(currentUser.role)) ||
         (hash === 'hasil' && currentUser.role !== 'customer') ||
         (['pesan', 'bayar'].includes(hash) && currentUser.role !== 'customer')) {
       hash = 'beranda';
     }
-    Object.entries(VIEWS).forEach(([key, id]) => { $('#' + id).hidden = key !== hash; });
+
+    Object.entries(VIEWS).forEach(([key, id]) => {
+      $('#' + id).hidden = key !== hash;
+    });
+
     try {
       if (['pesan', 'bayar'].includes(hash)) await loadServices();
       if (hash === 'beranda') await renderReviews();
       if (hash === 'pesan') restoreDraft();
       if (hash === 'bayar') renderPayment();
+
       if (hash === 'lacak') {
         await loadOrders();
         renderCustomerOrders();
+
         const code = sessionStorage.getItem(KEY_CURRENT) || '';
         $('#track-code').value = code;
         await renderTrack(code);
       }
+
       if (hash === 'hasil') {
         await loadOrders();
         await renderResult();
       }
+
       if (hash === 'admin') await renderAdmin();
     } catch (error) {
       toast(error.message);
     }
+
     if (anchor) {
       const element = document.getElementById(anchor);
       if (element) element.scrollIntoView();
@@ -996,26 +1441,37 @@
 
   $('#auth-form').addEventListener('submit', async event => {
     event.preventDefault();
+
     const button = $('#auth-submit');
     const error = $('#auth-error');
     error.textContent = '';
     button.disabled = true;
+
     const body = {
       email: $('#auth-email').value.trim(),
       password: $('#auth-password').value
     };
+
     let endpoint = '/api/auth/login';
+
     if (authMode === 'register') endpoint = '/api/auth/register';
+
     if (authMode === 'invitation') {
       endpoint = '/api/auth/accept-invitation';
       body.token = $('#invite-token').value.trim();
     }
+
     if (authMode === 'setup') {
       endpoint = '/api/auth/setup-admin';
       body.setupToken = $('#setup-token').value;
     }
+
     try {
-      const { user } = await api(endpoint, { method: 'POST', body: JSON.stringify(body) });
+      const { user } = await api(endpoint, {
+        method: 'POST',
+        body: JSON.stringify(body)
+      });
+
       $('#auth-form').reset();
       await enterApp(user);
     } catch (requestError) {
@@ -1027,7 +1483,11 @@
 
   $('#logout-btn').addEventListener('click', async () => {
     try {
-      await api('/api/auth/logout', { method: 'POST', body: JSON.stringify({}) });
+      await api('/api/auth/logout', {
+        method: 'POST',
+        body: JSON.stringify({})
+      });
+
       currentUser = null;
       orders = [];
       SERVICES = [];
@@ -1035,8 +1495,10 @@
       adminTab = 'orders';
       draft = null;
       form.reset();
+
       const deepService = $('#service-radios input[value="deep"]');
       if (deepService) deepService.checked = true;
+
       updateSummary();
       sessionStorage.removeItem(KEY_CURRENT);
       $('#admin-content').replaceChildren();
@@ -1051,8 +1513,10 @@
   });
 
   window.addEventListener('hashchange', route);
+
   updateSummary();
   setAuthMode('login');
+
   api('/api/auth/me')
     .then(({ user }) => user ? enterApp(user) : ($('#auth-gate').hidden = false))
     .catch(error => {
