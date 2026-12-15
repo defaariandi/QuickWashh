@@ -416,6 +416,8 @@
       link.hidden = !contactUrl || currentUser.role !== 'customer';
       if (contactUrl) link.href = contactUrl;
     }
+    $('#footer-social').hidden = currentUser.role !== 'customer';
+    $('#footer-instagram').hidden = currentUser.role !== 'customer';
 
     $('#pickup-schedule-hint').textContent = shopSettings.pickup_schedule
       ? `Jadwal jemput: ${shopSettings.pickup_schedule}`
@@ -452,6 +454,9 @@
 
   function setAuthMode(mode) {
     authMode = mode;
+    $$('.auth-modes [data-auth-mode]').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.authMode === mode));
+    });
     const config = {
       login: ['Masuk', 'Masuk', 'Masuk dengan email dan kata sandi akun.'],
       register: ['Daftar pelanggan', 'Buat akun', 'Kata sandi minimal 12 karakter.'],

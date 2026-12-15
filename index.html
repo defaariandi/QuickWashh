@@ -11,7 +11,7 @@
   <title>Quick Wash – Cuci Sepatu Aman, Praktis, Bergaransi</title>
 
   <!-- CSS utama QuickWash -->
-  <link rel="stylesheet" href="css/style.css?v=2">
+  <link rel="stylesheet" href="css/style.css?v=3">
 </head>
 
 <body>
@@ -21,6 +21,8 @@
   ========================================== -->
   <section class="auth-gate" id="auth-gate">
     <div class="auth-card">
+
+      <p class="auth-welcome-tag"><span aria-hidden="true"></span> SEPATU BERSIH, HARI LEBIH CERAH</p>
 
       <a href="#beranda" class="auth-brand" id="auth-brand" aria-label="Quick Wash">
         <img src="assets/quick-wash-logo.png" alt="Logo Quick Wash">
@@ -33,16 +35,22 @@
         mengatur jemput, dan mengikuti proses pencucian.
       </p>
 
+      <ul class="auth-benefits" aria-label="Keunggulan Quick Wash">
+        <li>Jemput dan antar praktis</li>
+        <li>Pesanan mudah dipantau</li>
+        <li>Perawatan sesuai kebutuhan</li>
+      </ul>
+
       <div class="auth-modes" role="group" aria-label="Jenis akses">
 
-        <button type="button" class="btn btn-outline btn-sm" data-auth-mode="login">
+        <button type="button" class="btn btn-outline btn-sm" data-auth-mode="login" aria-pressed="true">
           <svg aria-hidden="true" viewBox="0 0 24 24">
             <path d="M10 17l5-5-5-5M15 12H3m9-8h6a3 3 0 013 3v10a3 3 0 01-3 3h-6"/>
           </svg>
           <span>Masuk</span>
         </button>
 
-        <button type="button" class="btn btn-outline btn-sm" data-auth-mode="register">
+        <button type="button" class="btn btn-outline btn-sm" data-auth-mode="register" aria-pressed="false">
           <svg aria-hidden="true" viewBox="0 0 24 24">
             <circle cx="9" cy="8" r="4"/>
             <path d="M2 21v-2a7 7 0 0114 0v2m4-11v8m-4-4h8"/>
@@ -50,14 +58,14 @@
           <span>Daftar pelanggan</span>
         </button>
 
-        <button type="button" class="btn btn-outline btn-sm" data-auth-mode="invitation">
+        <button type="button" class="btn btn-outline btn-sm" data-auth-mode="invitation" aria-pressed="false">
           <svg aria-hidden="true" viewBox="0 0 24 24">
             <path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2m7-10a4 4 0 100-8 4 4 0 000 8zm9-1l2 2 4-4"/>
           </svg>
           <span>Undangan staf</span>
         </button>
 
-        <button type="button" class="btn btn-outline btn-sm" data-auth-mode="setup">
+        <button type="button" class="btn btn-outline btn-sm" data-auth-mode="setup" aria-pressed="false">
           <svg aria-hidden="true" viewBox="0 0 24 24">
             <path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z"/>
             <path d="M9 12l2 2 4-4"/>
@@ -91,13 +99,7 @@
         >
 
         <p class="hint reset-hint">
-          <a
-            href="https://www.instagram.com/quick_wash.id/"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Lupa kata sandi? Hubungi admin Quick Wash
-          </a>
+          Lupa kata sandi? Minta bantuan admin Quick Wash.
         </p>
 
         <div id="invite-field" hidden>
@@ -124,20 +126,6 @@
         </button>
 
       </form>
-
-      <a
-        class="instagram-link"
-        href="https://www.instagram.com/quick_wash.id/"
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        <svg aria-hidden="true" viewBox="0 0 24 24">
-          <rect x="3" y="3" width="18" height="18" rx="5"/>
-          <circle cx="12" cy="12" r="4"/>
-          <circle cx="18" cy="6" r="1"/>
-        </svg>
-        <span>@quick_wash.id</span>
-      </a>
 
     </div>
   </section>
@@ -687,34 +675,33 @@
       · Kontak:
       <span id="footer-contact">Belum diatur</span>
 
-      ·
+      <span class="footer-social" id="footer-social" hidden>
+        <a
+          id="footer-whatsapp"
+          class="whatsapp-link"
+          target="_blank"
+          rel="noopener noreferrer"
+          hidden
+        >
+          Chat WhatsApp
+        </a>
 
-      <a
-        id="footer-whatsapp"
-        class="whatsapp-link"
-        target="_blank"
-        rel="noopener noreferrer"
-        hidden
-      >
-        Chat WhatsApp
-      </a>
+        <a
+          id="footer-instagram"
+          class="instagram-link footer-instagram"
+          href="https://www.instagram.com/quick_wash.id/"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <rect x="3" y="3" width="18" height="18" rx="5"/>
+            <circle cx="12" cy="12" r="4"/>
+            <circle cx="18" cy="6" r="1"/>
+          </svg>
 
-      ·
-
-      <a
-        class="instagram-link footer-instagram"
-        href="https://www.instagram.com/quick_wash.id/"
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        <svg aria-hidden="true" viewBox="0 0 24 24">
-          <rect x="3" y="3" width="18" height="18" rx="5"/>
-          <circle cx="12" cy="12" r="4"/>
-          <circle cx="18" cy="6" r="1"/>
-        </svg>
-
-        <span>@quick_wash.id</span>
-      </a>
+          <span>@quick_wash.id</span>
+        </a>
+      </span>
 
     </footer>
 
