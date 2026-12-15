@@ -458,15 +458,18 @@
       button.setAttribute('aria-pressed', String(button.dataset.authMode === mode));
     });
     const config = {
-      login: ['Masuk', 'Masuk', 'Masuk dengan email dan kata sandi akun.'],
-      register: ['Daftar pelanggan', 'Buat akun', 'Kata sandi minimal 12 karakter.'],
-      invitation: ['Terima undangan staf', 'Terima undangan', 'Masukkan kode undangan yang diberikan admin.'],
-      setup: ['Setup admin awal', 'Buat admin pertama', 'Hanya aktif saat belum ada admin dan token setup server tersedia.']
+      login: ['Masuk', 'Masuk', 'Kata sandi minimal 12 karakter.', 'Masuk untuk melanjutkan layanan cuci sepatu Anda.'],
+      register: ['Daftar pelanggan', 'Buat akun', 'Kata sandi minimal 12 karakter.', 'Buat akun untuk mulai memesan layanan Quick Wash.'],
+      invitation: ['Terima undangan staf', 'Terima undangan', 'Masukkan kode undangan yang diberikan admin.', 'Aktifkan akses staf dengan kode undangan admin.'],
+      setup: ['Setup admin awal', 'Buat admin pertama', 'Hanya aktif saat belum ada admin dan token setup server tersedia.', 'Buat admin pertama untuk mengelola Quick Wash.']
     }[mode];
 
     $('#auth-title').textContent = config[0];
+    $('#auth-subtitle').textContent = config[3];
     $('#auth-submit-label').textContent = config[1];
     $('#auth-hint').textContent = config[2];
+    $('#auth-reset-hint').hidden = mode !== 'login';
+    $('#auth-register-prompt').hidden = mode !== 'login';
     $('#auth-error').textContent = '';
     $('#invite-field').hidden = mode !== 'invitation';
     $('#setup-field').hidden = mode !== 'setup';
@@ -1919,7 +1922,7 @@
     }
   }
 
-  $$('.auth-modes [data-auth-mode]').forEach(button => {
+  $$('[data-auth-mode]').forEach(button => {
     button.addEventListener('click', () => setAuthMode(button.dataset.authMode));
   });
 

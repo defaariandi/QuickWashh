@@ -11,7 +11,7 @@
   <title>Quick Wash – Cuci Sepatu Aman, Praktis, Bergaransi</title>
 
   <!-- CSS utama QuickWash -->
-  <link rel="stylesheet" href="css/style.css?v=3">
+  <link rel="stylesheet" href="css/style.css?v=4">
 </head>
 
 <body>
@@ -22,110 +22,149 @@
   <section class="auth-gate" id="auth-gate">
     <div class="auth-card">
 
-      <p class="auth-welcome-tag"><span aria-hidden="true"></span> SEPATU BERSIH, HARI LEBIH CERAH</p>
+      <section class="auth-story" aria-label="Keunggulan Quick Wash">
+        <a href="#beranda" class="auth-brand" id="auth-brand" aria-label="Quick Wash">
+          <img src="assets/quick-wash-logo.png" alt="Logo Quick Wash">
+        </a>
 
-      <a href="#beranda" class="auth-brand" id="auth-brand" aria-label="Quick Wash">
-        <img src="assets/quick-wash-logo.png" alt="Logo Quick Wash">
-      </a>
-
-      <h1>Selamat datang di Quick Wash!</h1>
-
-      <p class="auth-intro">
-        Sepatu bersih, hari lebih cerah. Masuk untuk memesan layanan,
-        mengatur jemput, dan mengikuti proses pencucian.
-      </p>
-
-      <ul class="auth-benefits" aria-label="Keunggulan Quick Wash">
-        <li>Jemput dan antar praktis</li>
-        <li>Pesanan mudah dipantau</li>
-        <li>Perawatan sesuai kebutuhan</li>
-      </ul>
-
-      <div class="auth-modes" role="group" aria-label="Jenis akses">
-
-        <button type="button" class="btn btn-outline btn-sm" data-auth-mode="login" aria-pressed="true">
-          <svg aria-hidden="true" viewBox="0 0 24 24">
-            <path d="M10 17l5-5-5-5M15 12H3m9-8h6a3 3 0 013 3v10a3 3 0 01-3 3h-6"/>
-          </svg>
-          <span>Masuk</span>
-        </button>
-
-        <button type="button" class="btn btn-outline btn-sm" data-auth-mode="register" aria-pressed="false">
-          <svg aria-hidden="true" viewBox="0 0 24 24">
-            <circle cx="9" cy="8" r="4"/>
-            <path d="M2 21v-2a7 7 0 0114 0v2m4-11v8m-4-4h8"/>
-          </svg>
-          <span>Daftar pelanggan</span>
-        </button>
-
-        <button type="button" class="btn btn-outline btn-sm" data-auth-mode="invitation" aria-pressed="false">
-          <svg aria-hidden="true" viewBox="0 0 24 24">
-            <path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2m7-10a4 4 0 100-8 4 4 0 000 8zm9-1l2 2 4-4"/>
-          </svg>
-          <span>Undangan staf</span>
-        </button>
-
-        <button type="button" class="btn btn-outline btn-sm" data-auth-mode="setup" aria-pressed="false">
-          <svg aria-hidden="true" viewBox="0 0 24 24">
-            <path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z"/>
-            <path d="M9 12l2 2 4-4"/>
-          </svg>
-          <span>Setup admin</span>
-        </button>
-
-      </div>
-
-      <form id="auth-form" novalidate>
-
-        <h2 id="auth-title">Masuk</h2>
-
-        <label for="auth-email">Email</label>
-        <input
-          id="auth-email"
-          type="email"
-          autocomplete="username"
-          required
-          maxlength="254"
-        >
-
-        <label for="auth-password">Kata sandi</label>
-        <input
-          id="auth-password"
-          type="password"
-          autocomplete="current-password"
-          required
-          minlength="12"
-          maxlength="128"
-        >
-
-        <p class="hint reset-hint">
-          Lupa kata sandi? Minta bantuan admin Quick Wash.
+        <p class="auth-welcome-tag"><span aria-hidden="true"></span> CUCI SEPATU · JEMPUT-ANTAR</p>
+        <h1>Sepatu Bersih,<br>Langkah Lebih <em>Percaya Diri</em></h1>
+        <p class="auth-intro">
+          Layanan cuci sepatu profesional dengan hasil maksimal, cepat, dan terpercaya.
         </p>
 
-        <div id="invite-field" hidden>
-          <label for="invite-token">Kode undangan staf</label>
-          <input id="invite-token" type="text" autocomplete="off">
+        <div class="auth-benefits" aria-label="Keunggulan layanan">
+          <div class="auth-benefit">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z"/>
+              <path d="m9 12 2 2 4-4"/>
+            </svg>
+            <span>Bersih<br>maksimal</span>
+          </div>
+          <div class="auth-benefit">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="m13 2-3 8h7L9 22l2-9H5l8-11z"/>
+            </svg>
+            <span>Proses<br>cepat</span>
+          </div>
+          <div class="auth-benefit">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M4 13v-2a8 8 0 0116 0v2"/>
+              <path d="M4 13H2v4h4v-4H4zm16 0h2v4h-4v-4h2zM6 19c1 2 3 3 6 3"/>
+            </svg>
+            <span>Customer<br>support</span>
+          </div>
         </div>
 
-        <div id="setup-field" hidden>
-          <label for="setup-token">Token setup awal (dari konfigurasi server)</label>
-          <input id="setup-token" type="password" autocomplete="off">
-        </div>
-
-        <p class="hint" id="auth-hint">
-          Kata sandi minimal 12 karakter.
-        </p>
-
-        <p class="error" id="auth-error" role="alert"></p>
-
-        <button class="btn block" id="auth-submit" type="submit">
-          <svg aria-hidden="true" viewBox="0 0 24 24">
-            <path d="M10 17l5-5-5-5M15 12H3m9-8h6a3 3 0 013 3v10a3 3 0 01-3 3h-6"/>
+        <div class="auth-illustration" aria-hidden="true">
+          <span class="auth-bubble auth-bubble-one"></span>
+          <span class="auth-bubble auth-bubble-two"></span>
+          <span class="auth-bubble auth-bubble-three"></span>
+          <svg viewBox="0 0 640 360" focusable="false">
+            <ellipse class="shoe-shadow" cx="324" cy="316" rx="250" ry="20"/>
+            <path class="shoe-sole" d="M65 269c18-15 49-23 89-25l83-4c22-1 40-12 53-31l57-82c9-13 27-16 40-7l62 42c31 21 65 37 101 47l43 12c23 6 36 25 31 46l-3 13c-3 15-17 25-33 25H113c-29 0-49-14-51-31-1-2 0-4 3-5z"/>
+            <path class="shoe-upper" d="M79 257c17-12 42-19 76-21l82-5c20-1 35-10 47-27l56-79c8-11 24-14 36-6l61 42c30 20 62 35 96 45l42 12c16 4 25 17 22 32l-2 10H113c-21 0-36-5-42-13-3-4 0-8 8-12z"/>
+            <path class="shoe-collar" d="m205 231 33-5 41-69c8-13 22-20 37-18l29 3-17 27-19 1-42 64-59 8z"/>
+            <path class="shoe-tongue" d="m264 190 36-61c7-11 21-15 33-8l31 21-31 58-69-10z"/>
+            <path class="shoe-panel" d="m94 251 23-29 75-5 24 18-15 18-85 7c-10 0-17-3-22-9zm133-18 37-63 25 8-36 64-26-9zm128-77 31 22-29 54-26-14 24-62z"/>
+            <path class="shoe-seams" d="m113 227 69-5m32-1 34-57m91-5 25 17m-236 92c30 2 64 0 99-4"/>
+            <path class="shoe-laces" d="m282 151 42 17m-51-3 43 18m-53-4 43 19m-53-5 43 19"/>
+            <circle class="shoe-eyelet" cx="282" cy="149" r="3"/>
+            <circle class="shoe-eyelet" cx="274" cy="164" r="3"/>
+            <circle class="shoe-eyelet" cx="266" cy="180" r="3"/>
+            <circle class="shoe-eyelet" cx="258" cy="196" r="3"/>
+            <path class="shoe-sole-line" d="M73 273c72 8 173 4 281 1 87-2 159 3 224 15"/>
           </svg>
-          <span id="auth-submit-label">Masuk</span>
-        </button>
+        </div>
+      </section>
 
-      </form>
+      <section class="auth-panel" aria-label="Masuk ke Quick Wash">
+        <header class="auth-panel-heading">
+          <h2><span id="auth-title">Masuk</span> <em>QuickWash</em></h2>
+          <p id="auth-subtitle">Masuk untuk melanjutkan layanan cuci sepatu Anda.</p>
+        </header>
+
+        <div class="auth-modes" role="group" aria-label="Jenis akses">
+          <button type="button" class="btn btn-outline btn-sm" data-auth-mode="login" aria-pressed="true">
+            <span>Masuk</span>
+          </button>
+          <button type="button" class="btn btn-outline btn-sm" data-auth-mode="register" aria-pressed="false">
+            <span>Daftar pelanggan</span>
+          </button>
+          <button type="button" class="btn btn-outline btn-sm" data-auth-mode="invitation" aria-pressed="false">
+            <span>Undangan staf</span>
+          </button>
+          <button type="button" class="btn btn-outline btn-sm" data-auth-mode="setup" aria-pressed="false">
+            <span>Setup admin</span>
+          </button>
+        </div>
+
+        <form id="auth-form" novalidate>
+          <label for="auth-email">Email</label>
+          <div class="auth-input-shell">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <rect x="3" y="5" width="18" height="14" rx="2"/>
+              <path d="m3 7 9 6 9-6"/>
+            </svg>
+            <input
+              id="auth-email"
+              type="email"
+              placeholder="Email akun"
+              autocomplete="username"
+              required
+              maxlength="254"
+            >
+          </div>
+
+          <label for="auth-password">Kata sandi</label>
+          <div class="auth-input-shell">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <rect x="4" y="10" width="16" height="11" rx="2"/>
+              <path d="M8 10V7a4 4 0 018 0v3m-4 5v2"/>
+            </svg>
+            <input
+              id="auth-password"
+              type="password"
+              placeholder="Kata sandi"
+              autocomplete="current-password"
+              required
+              minlength="12"
+              maxlength="128"
+            >
+          </div>
+
+          <p class="hint reset-hint" id="auth-reset-hint">
+            Lupa kata sandi? Minta bantuan admin Quick Wash.
+          </p>
+
+          <div id="invite-field" hidden>
+            <label for="invite-token">Kode undangan staf</label>
+            <input id="invite-token" type="text" autocomplete="off">
+          </div>
+
+          <div id="setup-field" hidden>
+            <label for="setup-token">Token setup awal (dari konfigurasi server)</label>
+            <input id="setup-token" type="password" autocomplete="off">
+          </div>
+
+          <p class="hint" id="auth-hint">
+            Kata sandi minimal 12 karakter.
+          </p>
+
+          <p class="error" id="auth-error" role="alert"></p>
+
+          <button class="btn block" id="auth-submit" type="submit">
+            <span id="auth-submit-label">Masuk</span>
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M5 12h14m-6-6 6 6-6 6"/>
+            </svg>
+          </button>
+        </form>
+
+        <p class="auth-register-prompt" id="auth-register-prompt">Belum punya akun?
+          <button type="button" data-auth-mode="register">Daftar sekarang</button>
+        </p>
+      </section>
 
     </div>
   </section>
