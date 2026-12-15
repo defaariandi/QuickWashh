@@ -173,23 +173,21 @@
     <!-- NAVIGASI -->
     <header class="nav">
 
-      <a href="#beranda" class="brand" id="nav-brand">
-        Quick Wash
+      <a href="#beranda" class="brand customer-brand" id="nav-brand" aria-label="Quick Wash">
+        <svg class="customer-brand-mark" aria-hidden="true" viewBox="0 0 24 24">
+          <path d="M3.5 15.5c2.6 0 4.1-.8 5.2-2.4l1.1-1.6 2.4 2.1c1.5 1.3 3.2 1.9 5.3 1.9h2.2a1.8 1.8 0 011.8 1.8v1.2H3.5v-3z"/>
+          <path d="M6 18.5h13.8M8.2 12.9l2.2.7m1.1-2.1 2.1 1.2"/>
+        </svg>
+        <span id="nav-brand-name">Quick Wash</span>
       </a>
 
       <nav id="customer-nav">
+        <a href="#beranda">Beranda</a>
         <a href="#layanan">Layanan</a>
-        <a href="#cara-kerja">Cara Kerja</a>
-        <a href="#garansi">Garansi</a>
-        <a href="#review">Review</a>
-
-        <a href="#pesan" class="btn btn-sm">
-          Pesan
-        </a>
-
-        <a href="#lacak" class="btn btn-outline btn-sm">
-          Pesanan saya
-        </a>
+        <a href="#lacak">Lacak Pesanan</a>
+        <a href="#tentang">Tentang Kami</a>
+        <a href="#faq">FAQ</a>
+        <a href="#pesan" class="btn btn-sm">Pesan Sekarang</a>
 
         <a
           id="whatsapp-contact"
@@ -227,108 +225,145 @@
       <!-- BERANDA -->
       <section id="view-beranda" class="view">
 
-        <div class="container hero">
-
-          <div>
-            <p class="eyebrow">
-              Layanan cuci sepatu untuk mahasiswa
-            </p>
-
-            <h1>
-              Cuci Sepatu Aman, Praktis, Bergaransi
-            </h1>
-
-            <p class="lead">
-              Pesan dari website, jadwalkan jemput, dan pantau status
-              pencucian serta foto kondisi sepatu. Admin akan
-              mengonfirmasi jadwal jemput.
-            </p>
-
-            <a href="#pesan" class="btn">
-              Pesan Sekarang
-            </a>
-          </div>
-
-          <div class="card ba">
-
-            <div class="ba-grid">
-              <div class="ph">
-                Foto sebelum belum tersedia
-              </div>
-
-              <div class="ph">
-                Foto sesudah belum tersedia
+        <div class="customer-home">
+          <section class="customer-hero">
+            <div class="customer-hero-copy">
+              <p class="customer-hero-badge">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 2.4 6.1L21 10.5l-6.6 2.4L12 19l-2.4-6.1L3 10.5l6.6-2.4L12 2zm7 13 .9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/></svg>
+                Solusi praktis untuk sepatu kesayanganmu
+              </p>
+              <h1>Cuci Sepatu Jadi<br class="customer-title-break"> Lebih <em>Mudah &amp; Praktis</em></h1>
+              <p class="customer-hero-intro">
+                Pilih layanan, atur jadwal jemput, lalu pantau status pesananmu melalui Quick Wash.
+              </p>
+              <div class="customer-hero-actions">
+                <a href="#pesan" class="customer-primary-action">
+                  Pesan Sekarang <span aria-hidden="true">→</span>
+                </a>
+                <a href="#cara-kerja" class="customer-secondary-action">
+                  Lihat Cara Kerja
+                </a>
               </div>
             </div>
-
-            <div class="ba-grid">
-              <strong>Sebelum</strong>
-              <strong>Sesudah</strong>
+            <div class="customer-hero-visual">
+              <div class="customer-hero-orbit" aria-hidden="true"></div>
+              <img src="assets/sneaker-photo.png" alt="Sneaker yang sudah dibersihkan">
+              <small class="customer-image-credit">
+                <a href="https://commons.wikimedia.org/wiki/File:Shoes_sport-right.jpg" target="_blank" rel="noopener noreferrer">Foto: Walké / Karta24</a>
+                · <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 3.0</a>
+              </small>
             </div>
+          </section>
 
+          <section class="customer-benefits" id="garansi" aria-label="Keunggulan Quick Wash">
+            <article>
+              <span class="customer-benefit-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M12 3 19 6v5c0 4.5-2.8 7.7-7 10-4.2-2.3-7-5.5-7-10V6l7-3z"/><path d="m9 12 2 2 4-4"/></svg>
+              </span>
+              <span><strong>Perawatan sesuai bahan</strong><small>Untuk jenis sepatu yang berbeda</small></span>
+            </article>
+            <article>
+              <span class="customer-benefit-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M3 12h18M12 3v18"/><circle cx="12" cy="12" r="9"/></svg>
+              </span>
+              <span><strong>Jemput dan antar</strong><small>Jadwalkan dari halaman pemesanan</small></span>
+            </article>
+            <article>
+              <span class="customer-benefit-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M12 3 19 6v5c0 4.5-2.8 7.7-7 10-4.2-2.3-7-5.5-7-10V6l7-3z"/><path d="m9 12 2 2 4-4"/></svg>
+              </span>
+              <span><strong>Garansi kerusakan</strong><small>Ajukan klaim dari halaman hasil</small></span>
+            </article>
+            <article>
+              <span class="customer-benefit-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M12 3v18M5 7h14M5 17h14"/><circle cx="12" cy="12" r="9"/></svg>
+              </span>
+              <span><strong>Foto sebelum-sesudah</strong><small>Tersedia pada detail pesanan</small></span>
+            </article>
+          </section>
+
+          <section class="customer-section" id="layanan">
+            <div class="customer-section-heading">
+              <div>
+                <p class="customer-section-kicker">LAYANAN KAMI</p>
+                <h2>Pilihan layanan untuk sepatumu</h2>
+                <p>Pilih layanan yang sesuai. Harga dan deskripsi mengikuti informasi terbaru dari Quick Wash.</p>
+              </div>
+              <a href="#pesan" class="customer-text-link">Pesan layanan <span aria-hidden="true">→</span></a>
+            </div>
+            <div class="customer-service-grid" id="service-cards"></div>
+          </section>
+
+          <div class="customer-home-panels">
+            <section class="customer-track-card" aria-labelledby="customer-track-title">
+              <div class="customer-track-decoration" aria-hidden="true">
+                <svg viewBox="0 0 160 120"><path d="M8 85c28-30 37 25 62-2s30-45 82-49" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="5 6"/><path d="M80 34c-12 0-22 10-22 22 0 17 22 39 22 39s22-22 22-39c0-12-10-22-22-22z"/><circle cx="80" cy="56" r="7"/></svg>
+              </div>
+              <div class="customer-track-content">
+                <p class="customer-section-kicker">PESANANMU</p>
+                <h2 id="customer-track-title">Lacak pesanan</h2>
+                <p>Masukkan kode pesanan untuk melihat status terbaru.</p>
+                <form class="customer-track-form" id="home-track-form">
+                  <label class="sr-only" for="home-track-code">Kode pesanan</label>
+                  <input id="home-track-code" name="code" type="text" placeholder="Contoh: QW-0001" required>
+                  <button type="submit" aria-label="Lacak pesanan">
+                    Lacak <span aria-hidden="true">→</span>
+                  </button>
+                </form>
+              </div>
+            </section>
+
+            <section class="customer-reviews-panel" id="review">
+              <div class="customer-section-heading compact">
+                <div>
+                  <p class="customer-section-kicker">CERITA PELANGGAN</p>
+                  <h2>Kata pelanggan</h2>
+                </div>
+              </div>
+              <div class="reviews" id="review-list"></div>
+            </section>
           </div>
 
-        </div>
+          <div class="customer-info-grid">
+            <section class="customer-info-card" id="tentang">
+              <p class="customer-section-kicker">TENTANG QUICK WASH</p>
+              <h2>Rawat sepatu, lebih praktis dari rumah</h2>
+              <p>Quick Wash membantu proses perawatan sepatu dengan pilihan layanan, jadwal jemput, dan pembaruan status pesanan dalam satu tempat.</p>
+              <a href="#layanan" class="customer-text-link">Lihat layanan <span aria-hidden="true">→</span></a>
+            </section>
 
+            <section class="customer-info-card" id="cara-kerja">
+              <p class="customer-section-kicker">CARA KERJA</p>
+              <h2>Empat langkah sederhana</h2>
+              <ol class="customer-step-list">
+                <li>Pilih layanan, bahan, dan jumlah pasang.</li>
+                <li>Isi alamat serta jadwal jemput yang diinginkan.</li>
+                <li>Selesaikan pembayaran melalui pilihan yang tersedia.</li>
+                <li>Pantau status pesanan hingga sepatu diantar kembali.</li>
+              </ol>
+            </section>
 
-        <!-- GARANSI -->
-        <div class="container grid3" id="garansi">
-
-          <div class="card">
-            <h3>Jemput-antar</h3>
-            <p>
-              Pilih jadwal, kurir datang ke kos atau kampus.
-              Tidak perlu mengantar sendiri.
-            </p>
+            <section class="customer-info-card customer-faq" id="faq">
+              <p class="customer-section-kicker">BANTUAN</p>
+              <h2>Pertanyaan umum</h2>
+              <details>
+                <summary>Bagaimana cara melihat status pesanan?</summary>
+                <p>Masukkan kode pesanan di bagian lacak pesanan atau buka menu Lacak Pesanan.</p>
+              </details>
+              <details>
+                <summary>Apakah jadwal jemput langsung dikonfirmasi?</summary>
+                <p>Jadwal jemput akan dikonfirmasi oleh admin Quick Wash.</p>
+              </details>
+              <details>
+                <summary>Di mana saya bisa melihat foto sepatu?</summary>
+                <p>Foto dan pembaruan pesanan dapat dilihat melalui detail pesanan setelah tersedia.</p>
+              </details>
+              <details>
+                <summary>Bagaimana cara mengajukan klaim garansi?</summary>
+                <p>Jika pesanan memenuhi ketentuan, ajukan klaim melalui halaman hasil pesanan.</p>
+              </details>
+            </section>
           </div>
-
-          <div class="card">
-            <h3>Garansi kerusakan</h3>
-            <p>
-              Klaim dapat dicatat dari halaman hasil.
-              Bukti foto kondisi sepatu tersimpan di pesanan.
-            </p>
-          </div>
-
-          <div class="card">
-            <h3>Foto sebelum-sesudah</h3>
-            <p>
-              Lihat foto sebelum, sesudah, dan bukti serah-terima melalui pelacakan pesanan.
-            </p>
-          </div>
-
-        </div>
-
-
-        <!-- LAYANAN -->
-        <div class="container" id="layanan">
-          <h2>Pilih layanan</h2>
-          <div class="grid3" id="service-cards"></div>
-        </div>
-
-
-        <!-- CARA KERJA -->
-        <div class="container" id="cara-kerja">
-
-          <h2>Cara kerja</h2>
-
-          <ol class="steps">
-            <li>Pesan di web dan pilih jadwal jemput.</li>
-            <li>Bayar melalui QRIS, e-wallet, atau transfer bank di Midtrans Snap.</li>
-            <li>Jadwal jemput perlu dikonfirmasi oleh admin.</li>
-            <li>Staf memperbarui status saat pencucian dan pengantaran.</li>
-          </ol>
-
-        </div>
-
-
-        <!-- REVIEW -->
-        <div class="container" id="review">
-
-          <h2>Kata pelanggan</h2>
-
-          <div class="reviews" id="review-list"></div>
-
         </div>
 
       </section>

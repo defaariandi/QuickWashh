@@ -405,7 +405,8 @@
     const shopName = shopSettings.shop_name || 'Quick Wash';
     $('#auth-brand').setAttribute('aria-label', shopName);
     $('img', $('#auth-brand')).alt = `Logo ${shopName}`;
-    $('#nav-brand').textContent = shopName;
+    $('#nav-brand-name').textContent = shopName;
+    $('#nav-brand').setAttribute('aria-label', shopName);
     $('#footer-shop-name').textContent = shopSettings.shop_name || 'Quick Wash';
     $('#footer-address').textContent = shopSettings.workshop_address || 'Belum diatur';
     $('#footer-schedule').textContent = shopSettings.pickup_schedule || 'Belum diatur';
@@ -428,12 +429,28 @@
     const activeServices = SERVICES.filter(service => service.active);
 
     $('#service-cards').innerHTML = activeServices.length ? activeServices.map(service => `
-      <div class="card">
-        <h3>${esc(service.name)}</h3>
-        <p>${esc(service.description)}</p>
-        <div class="price">${rupiah(service.price)} <small>/ pasang</small></div>
-        <button class="btn btn-outline btn-sm" data-pick="${esc(service.id)}" type="button">Pilih</button>
-      </div>`).join('') : '<p class="card">Layanan belum tersedia.</p>';
+      <article class="customer-service-card">
+        <div class="customer-service-art" aria-hidden="true">
+          <svg viewBox="0 0 120 80">
+            <path class="customer-shoe-shape" d="M14 48c15 0 23-8 30-25l11 9c7 6 15 10 26 11l25 2c6 .5 10 4 10 10v5H14c-7 0-11-3-11-7s4-5 11-5z"/>
+            <path class="customer-shoe-detail" d="m43 38 11 3m-6-10 11 5m-6-1 12 5m-11-1 12 5"/>
+            <path class="customer-shoe-sole" d="M6 57h108"/>
+          </svg>
+        </div>
+        <div class="customer-service-content">
+          <h3>${esc(service.name)}</h3>
+          <p>${esc(service.description)}</p>
+          <div class="customer-service-footer">
+            <div class="customer-service-price">
+              <strong>${rupiah(service.price)}</strong><small>/ pasang</small>
+            </div>
+            <button class="customer-service-select" data-pick="${esc(service.id)}"
+              type="button" aria-label="Pilih layanan ${esc(service.name)}">
+              <span aria-hidden="true">→</span>
+            </button>
+          </div>
+        </div>
+      </article>`).join('') : '<p class="customer-empty-state">Layanan belum tersedia.</p>';
 
     $('#service-radios').innerHTML = activeServices.map(service => `
       <label class="radio"><input type="radio" name="service" value="${esc(service.id)}">
@@ -487,6 +504,7 @@
     const isCustomer = user.role === 'customer';
     $('#customer-nav').hidden = !isCustomer;
     $('#admin-nav').hidden = isCustomer;
+    document.body.classList.toggle('customer-mode', isCustomer);
     document.body.classList.toggle('admin-mode', !isCustomer);
 
     if (!isCustomer) {
@@ -1024,6 +1042,14 @@
       sessionStorage.setItem(KEY_CURRENT, code);
       renderTrack(code);
     }
+  });
+
+  $('#home-track-form').addEventListener('submit', event => {
+    event.preventDefault();
+    const code = $('#home-track-code').value.trim().toUpperCase();
+    if (!code) return;
+    sessionStorage.setItem(KEY_CURRENT, code);
+    location.hash = '#lacak';
   });
 
   $('#track-code').addEventListener('keydown', event => {
@@ -1950,7 +1976,7 @@
     admin: 'view-admin'
   };
 
-  const ANCHORS = ['layanan', 'cara-kerja', 'garansi', 'review'];
+  const ANCHORS = ['layanan', 'cara-kerja', 'garansi', 'review', 'tentang', 'faq'];
 
   async function route() {
     if (!currentUser) return;
