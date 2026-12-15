@@ -1182,13 +1182,26 @@
     }
 
     const isAdmin = currentUser.role === 'admin';
-    $('#admin-tabs').hidden = !isAdmin;
+    $('#admin-tabs').hidden = false;
     if (!isAdmin) adminTab = 'orders';
+    $('#admin-sidebar-caption').textContent = isAdmin ? 'ADMIN PANEL' : 'PANEL STAF';
 
     $$('#admin-tabs [data-admin-tab]').forEach(button => {
-      button.hidden = !isAdmin;
+      button.hidden = !isAdmin && button.dataset.adminTab !== 'orders';
       button.setAttribute('aria-selected', String(button.dataset.adminTab === adminTab));
     });
+
+    const pageTitles = {
+      dashboard: 'Dashboard',
+      orders: 'Kelola pesanan',
+      customers: 'Pelanggan',
+      services: 'Layanan',
+      reports: 'Laporan',
+      reviews: 'Ulasan',
+      staff: 'Staf',
+      settings: 'Pengaturan toko'
+    };
+    $('#admin-page-title').textContent = pageTitles[adminTab] || 'Panel admin';
 
     const content = $('#admin-content');
 
@@ -1372,22 +1385,108 @@
     }
 
     if (adminTab === 'dashboard') {
-      const { dashboard } = await api('/api/admin/dashboard');
+      const [dashboardResult] = await Promise.all([
+        api('/api/admin/dashboard'),
+        loadOrders()
+      ]);
+      const { dashboard } = dashboardResult;
+      const nonCancelledOrderCount = dashboard.byStage.reduce((total, count) => total + count, 0);
+      const inProgressCount = dashboard.byStage.slice(0, 3).reduce((total, count) => total + count, 0);
+      const recentOrders = orders.slice(0, 5);
 
       content.innerHTML = `
-        <div class="admin-grid">
-          <div class="card admin-stat"><span>Total pesanan</span><strong>${dashboard.orderCount}</strong></div>
-          <div class="card admin-stat"><span>Dibatalkan</span><strong>${dashboard.cancelledCount}</strong></div>
-          <div class="card admin-stat"><span>Pelanggan</span><strong>${dashboard.customerCount}</strong></div>
-          <div class="card admin-stat"><span>Nilai pesanan</span><strong>${rupiah(dashboard.orderValue)}</strong></div>
-        </div>
-        <div class="card">
-          <h2>Status pesanan</h2>
-          <div class="admin-grid">
-            ${STAGES.map((stage, index) => `
-              <div><strong>${stage}</strong><br><span>${dashboard.byStage[index]} pesanan</span></div>
-            `).join('')}
+        <section class="admin-welcome-banner">
+          <div class="admin-welcome-copy">
+            <p class="eyebrow">RINGKASAN USAHA</p>
+            <h2>Selamat datang, Admin!</h2>
+            <p>Kelola layanan Quick Wash dengan mudah dan pantau pesanan dalam satu tempat.</p>
+            <button class="admin-dashboard-action" type="button" data-admin-tab="orders">
+              Lihat pesanan <span aria-hidden="true">→</span>
+            </button>
           </div>
+          <div class="admin-welcome-value">
+            <span>Nilai pesanan aktif</span>
+            <strong>${rupiah(dashboard.orderValue)}</strong>
+          </div>
+          <div class="admin-banner-art" aria-hidden="true">
+            <img src="assets/sneaker-photo.png" alt="">
+          </div>
+          <small class="admin-banner-credit">
+            <a href="https://commons.wikimedia.org/wiki/File:Shoes_sport-right.jpg" target="_blank" rel="noopener noreferrer">Foto: Walké / Karta24</a>
+            · <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 3.0</a>
+          </small>
+        </section>
+        <div class="admin-dashboard-stats">
+          <article class="admin-metric-card">
+            <span class="admin-metric-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M5 8h14l1 13H4L5 8zM9 8V6a3 3 0 016 0v2"/></svg>
+            </span>
+            <div><span>Total pesanan</span><strong>${dashboard.orderCount}</strong></div>
+          </article>
+          <article class="admin-metric-card">
+            <span class="admin-metric-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-1a6 6 0 0112 0v1m2-9a3 3 0 100-6m1 9a5 5 0 014 5"/></svg>
+            </span>
+            <div><span>Total pelanggan</span><strong>${dashboard.customerCount}</strong></div>
+          </article>
+          <article class="admin-metric-card">
+            <span class="admin-metric-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/><circle cx="12" cy="12" r="10"/></svg>
+            </span>
+            <div><span>Pesanan selesai</span><strong>${dashboard.byStage[3]}</strong></div>
+          </article>
+          <article class="admin-metric-card">
+            <span class="admin-metric-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            </span>
+            <div><span>Sedang diproses</span><strong>${inProgressCount}</strong></div>
+          </article>
+        </div>
+        <div class="admin-dashboard-panels">
+          <section class="admin-dashboard-panel">
+            <div class="admin-panel-heading">
+              <h2>Pesanan terbaru</h2>
+              <button class="admin-panel-link" type="button" data-admin-tab="orders">Lihat semua →</button>
+            </div>
+            ${recentOrders.length ? `
+              <div class="admin-dashboard-table-wrap">
+                <table class="admin-dashboard-table">
+                  <thead><tr><th>No. pesanan</th><th>Layanan</th><th>Status</th><th>Tanggal</th><th>Total</th></tr></thead>
+                  <tbody>
+                    ${recentOrders.map(order => {
+                      const service = serviceFor(order.service);
+                      const statusClass = order.cancelledAt ? 'status-cancelled' : `status-${order.stage}`;
+                      return `<tr>
+                        <td>${esc(order.code)}</td>
+                        <td>${esc(service ? service.name : order.service)}</td>
+                        <td><span class="admin-order-status ${statusClass}">${esc(statusLabel(order.stage, order.cancelledAt))}</span></td>
+                        <td>${esc(dateTime(order.createdAt))}</td>
+                        <td>${rupiah(order.total)}</td>
+                      </tr>`;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>` : '<p class="admin-empty-state">Belum ada pesanan untuk ditampilkan.</p>'}
+          </section>
+          <section class="admin-dashboard-panel">
+            <div class="admin-panel-heading">
+              <h2>Status pesanan</h2>
+              <p>${nonCancelledOrderCount} pesanan</p>
+            </div>
+            <div class="admin-stage-list">
+              ${STAGES.map((stage, index) => {
+                const count = dashboard.byStage[index];
+                const percentage = nonCancelledOrderCount ? Math.round((count / nonCancelledOrderCount) * 100) : 0;
+                return `<div class="admin-stage-row">
+                  <span>${stage}</span><strong>${count}</strong>
+                  <div class="admin-stage-track" role="progressbar" aria-label="${esc(stage)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percentage}">
+                    <span style="width:${percentage}%"></span>
+                  </div>
+                </div>`;
+              }).join('')}
+            </div>
+            <p class="admin-cancelled-note">Pesanan dibatalkan: <strong>${dashboard.cancelledCount}</strong></p>
+          </section>
         </div>`;
       return;
     }
@@ -1526,7 +1625,7 @@
 
   $('#admin-tabs').addEventListener('click', event => {
     const button = event.target.closest('[data-admin-tab]');
-    if (!button || currentUser.role !== 'admin') return;
+    if (!button || (currentUser.role !== 'admin' && button.dataset.adminTab !== 'orders')) return;
 
     adminTab = button.dataset.adminTab;
     renderAdmin().catch(error => toast(error.message));
@@ -1537,6 +1636,12 @@
     if (!button) return;
 
     try {
+      if (button.dataset.adminTab === 'orders') {
+        adminTab = 'orders';
+        await renderAdmin();
+        return;
+      }
+
       if (button.hasAttribute('data-invite-staff')) {
         const { token, expiresInDays } = await api('/api/auth/invitations', {
           method: 'POST',
