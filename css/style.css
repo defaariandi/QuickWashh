@@ -1556,7 +1556,7 @@ textarea {
   color: #d87618;
 }
 
-.admin-metric-card span {
+.admin-metric-card > div > span {
   display: block;
   overflow: hidden;
   color: #62738f;
