@@ -795,7 +795,7 @@ textarea {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(390px, .85fr);
   width: min(100%, 1180px);
-  min-height: 660px;
+  min-height: 720px;
   overflow: hidden;
   border: 1px solid #c9d9f5;
   border-radius: 30px;
@@ -826,7 +826,7 @@ textarea {
   display: block;
   width: min(100%, 250px);
   height: 82px;
-  margin-bottom: 2rem;
+  margin-bottom: 1.5rem;
   overflow: hidden;
   border-radius: 12px;
 }
@@ -884,7 +884,7 @@ textarea {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   width: min(100%, 450px);
-  margin: 1.6rem 0 0;
+  margin: 1rem 0 0;
   padding: 0;
 }
 
@@ -921,7 +921,7 @@ textarea {
   right: 0;
   bottom: 0;
   left: 0;
-  height: 36%;
+  height: 40%;
   overflow: hidden;
   pointer-events: none;
 }
@@ -938,79 +938,31 @@ textarea {
   transform: rotate(-5deg);
 }
 
-.auth-illustration svg {
+.auth-sneaker {
   position: absolute;
-  right: 1%;
-  bottom: -26px;
-  width: min(96%, 620px);
+  right: 2%;
+  bottom: -4px;
+  width: min(88%, 600px);
   height: auto;
-  overflow: visible;
-  filter: drop-shadow(0 18px 14px #153c792b);
+  transform: translateY(18px) scaleX(-1);
+  filter: drop-shadow(0 12px 12px #153c792b);
 }
 
-.auth-illustration .shoe-shadow {
-  fill: #0e4b9438;
+.auth-photo-credit {
+  position: absolute !important;
+  bottom: .55rem;
+  left: clamp(1.25rem, 4.5vw, 3.8rem);
+  z-index: 2 !important;
+  margin: 0;
+  color: #fff;
+  font-size: .56rem;
+  text-shadow: 0 1px 3px #153c79a6;
 }
 
-.auth-illustration .shoe-sole {
-  fill: #fff;
-  stroke: #b7c9e6;
-  stroke-width: 7;
-  stroke-linejoin: round;
-}
-
-.auth-illustration .shoe-upper {
-  fill: #dceaff;
-  stroke: #7096cf;
-  stroke-width: 7;
-  stroke-linejoin: round;
-}
-
-.auth-illustration .shoe-collar {
-  fill: #284f89;
-  stroke: #7096cf;
-  stroke-width: 4;
-  stroke-linejoin: round;
-}
-
-.auth-illustration .shoe-tongue {
-  fill: #a9cbff;
-  stroke: #7096cf;
-  stroke-width: 5;
-}
-
-.auth-illustration .shoe-panel {
-  fill: #79aef5;
-  stroke: #638fce;
-  stroke-width: 3;
-  stroke-linejoin: round;
-}
-
-.auth-illustration .shoe-laces {
-  fill: none;
-  stroke: #fff;
-  stroke-width: 7;
-  stroke-linecap: round;
-}
-
-.auth-illustration .shoe-seams {
-  fill: none;
-  stroke: #527cb8;
-  stroke-width: 3;
-  stroke-linecap: round;
-}
-
-.auth-illustration .shoe-eyelet {
-  fill: #fff;
-  stroke: #527cb8;
-  stroke-width: 2;
-}
-
-.auth-illustration .shoe-sole-line {
-  fill: none;
-  stroke: #a4badb;
-  stroke-width: 4;
-  stroke-linecap: round;
+.auth-photo-credit a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .auth-bubble {
@@ -1496,13 +1448,13 @@ textarea {
   }
 
   .auth-illustration {
-    height: 38%;
+    height: 32%;
   }
 
-  .auth-illustration svg {
-    right: -3%;
-    width: 106%;
-    bottom: -18px;
+  .auth-sneaker {
+    right: 3%;
+    width: 94%;
+    transform: scaleX(-1);
   }
 
   .auth-panel {
