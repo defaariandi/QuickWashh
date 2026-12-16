@@ -82,9 +82,13 @@ CREATE TABLE IF NOT EXISTS services (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 INSERT IGNORE INTO services (id, name, description, price, image) VALUES
-  ('fast', 'Fast Clean', 'Cuci permukaan dan sol, selesai 1 hari.', 25000, ''),
-  ('deep', 'Deep Clean', 'Cuci menyeluruh bagian dalam dan luar.', 40000, 'https://placehold.co/400x300?text=Deep+Clean'),
-  ('repaint', 'Repaint & Repair', 'Pengecatan ulang dan perbaikan ringan.', 85000, 'https://placehold.co/400x300?text=Repaint+Repair');
+  ('fast', 'Fast Clean', 'Cuci permukaan dan sol, selesai 1 hari.', 25000, 'assets/fast-clean.svg'),
+  ('deep', 'Deep Clean', 'Cuci menyeluruh bagian dalam dan luar.', 40000, 'assets/deep-clean.svg'),
+  ('repaint', 'Repaint & Repair', 'Pengecatan ulang dan perbaikan ringan.', 85000, 'assets/repaint-repair.svg');
+
+UPDATE services SET image = 'assets/fast-clean.svg' WHERE id = 'fast';
+UPDATE services SET image = 'assets/deep-clean.svg' WHERE id = 'deep';
+UPDATE services SET image = 'assets/repaint-repair.svg' WHERE id = 'repaint';
 
 CREATE TABLE IF NOT EXISTS app_settings (
   setting_key VARCHAR(40) NOT NULL PRIMARY KEY,

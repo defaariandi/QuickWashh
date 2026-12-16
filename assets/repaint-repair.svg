@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300">
+  <defs>
+    <linearGradient id="grad3" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#f3e5f5;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#e1bee7;stop-opacity:1" />
+    </linearGradient>
+  </defs>
+  <rect width="400" height="300" fill="url(#grad3)" rx="16" ry="16"/>
+  <circle cx="200" cy="110" r="85" fill="#ffffff" stroke="#7b1fa2" stroke-width="5"/>
+  <path d="M140 150 L200 190 L260 150" fill="none" stroke="#7b1fa2" stroke-width="5" stroke-linecap="round"/>
+  <rect x="150" y="190" width="100" height="25" fill="#ce93d8" rx="6"/>
+  <path d="M170 160 L200 170 L230 160 M185 175 L215 175" fill="none" stroke="#7b1fa2" stroke-width="4" stroke-linecap="round"/>
+  <text x="200" y="250" font-family="sans-serif" font-size="20" fill="#7b1fa2" text-anchor="middle" font-weight="bold">Repaint &amp; Repair</text>
+</svg>

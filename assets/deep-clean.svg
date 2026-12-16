@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300">
+  <defs>
+    <linearGradient id="grad2" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#fff3e0;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#ffe0b2;stop-opacity:1" />
+    </linearGradient>
+  </defs>
+  <rect width="400" height="300" fill="url(#grad2)" rx="16" ry="16"/>
+  <circle cx="200" cy="120" r="90" fill="#ffffff" stroke="#ef6c00" stroke-width="5"/>
+  <path d="M150 160 L200 200 L250 160 M175 185 L225 185 M175 205 L225 205" fill="none" stroke="#ef6c00" stroke-width="5" stroke-linecap="round"/>
+  <rect x="165" y="70" width="70" height="30" fill="#ffcc80" rx="5"/>
+  <text x="200" y="250" font-family="sans-serif" font-size="24" fill="#ef6c00" text-anchor="middle" font-weight="bold">Deep Clean</text>
+</svg>
