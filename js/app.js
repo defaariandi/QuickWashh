@@ -633,27 +633,27 @@
     Canvas: {
       description: 'Kain kanvas cukup kuat dan menyerap air, tetapi warna dan lem tetap perlu diperiksa.',
       tips: ['Sikat debu kering terlebih dahulu.', 'Hindari pemutih dan panas tinggi.', 'Lepas tali agar setiap bagian dapat dibersihkan.'],
-      videoUrl: 'https://www.youtube.com/watch?v=VIDEO_ID_CANVAS'
+      videoUrl: 'https://www.youtube.com/watch?v=rF3IoAG5i58'
     },
     Kulit: {
       description: 'Kulit berlapis dapat retak atau berubah warna jika terlalu basah atau memakai bahan kimia keras.',
       tips: ['Gunakan pembersih lembut dan kain halus.', 'Jangan direndam.', 'Keringkan di tempat teduh.'],
-      videoUrl: 'https://www.youtube.com/watch?v=VIDEO_ID_KULIT'
+      videoUrl: 'https://www.youtube.com/watch?v=TCun2QaxBM4'
     },
     Suede: {
       description: 'Serat suede mudah berubah tekstur; pembersihan harus lembut dan tidak digosok keras.',
       tips: ['Bersihkan debu dengan sikat lembut.', 'Hindari perendaman.', 'Uji cairan pembersih pada bagian tersembunyi.'],
-      videoUrl: 'https://www.youtube.com/watch?v=VIDEO_ID_SUEDE'
+      videoUrl: 'https://www.youtube.com/watch?v=p_x3eD9w5tw'
     },
     'Mesh / Knit': {
       description: 'Jaring dan rajutan mudah tertarik atau berubah bentuk jika disikat terlalu kuat.',
       tips: ['Pilih sikat berbulu halus.', 'Jangan diperas atau dipanaskan.', 'Beri tahu staf jika ada bagian rajut yang longgar.'],
-      videoUrl: 'https://www.youtube.com/watch?v=VIDEO_ID_MESH'
+      videoUrl: 'https://www.youtube.com/watch?v=wVJ-Rv4iZ10'
     },
     Lainnya: {
       description: 'Jika bahan sepatu campuran atau tidak diketahui, staf akan memeriksa material sebelum menentukan metode.',
       tips: ['Sebutkan bagian yang sensitif saat kurir menjemput.', 'Tunjukkan noda atau kerusakan lama.', 'Perawatan akhir mengikuti pemeriksaan staf.'],
-      videoUrl: 'https://www.youtube.com/watch?v=VIDEO_ID_LAINNYA'
+      videoUrl: 'https://www.youtube.com/watch?v=eyUzEmcSv-w'
     }
   };
 
