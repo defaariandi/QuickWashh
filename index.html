@@ -345,23 +345,27 @@
 
             <section class="customer-info-card customer-faq" id="faq">
               <p class="customer-section-kicker">BANTUAN</p>
-              <h2>Pertanyaan umum</h2>
-              <details>
-                <summary>Bagaimana cara melihat status pesanan?</summary>
-                <p>Masukkan kode pesanan di bagian lacak pesanan atau buka menu Lacak Pesanan.</p>
-              </details>
-              <details>
-                <summary>Apakah jadwal jemput langsung dikonfirmasi?</summary>
-                <p>Jadwal jemput akan dikonfirmasi oleh admin Quick Wash.</p>
-              </details>
-              <details>
-                <summary>Di mana saya bisa melihat foto sepatu?</summary>
-                <p>Foto dan pembaruan pesanan dapat dilihat melalui detail pesanan setelah tersedia.</p>
-              </details>
-              <details>
-                <summary>Bagaimana cara mengajukan klaim garansi?</summary>
-                <p>Jika pesanan memenuhi ketentuan, ajukan klaim melalui halaman hasil pesanan.</p>
-              </details>
+              <h2>Tanya AI Quick Wash</h2>
+              <p class="faq-hint">Ketik pertanyaan tentang layanan cuci sepatu, harga, pembayaran, atau jadwal jemput.</p>
+              <div class="faq-chat" id="faq-chat">
+                <div class="faq-messages" id="faq-messages">
+                  <div class="faq-msg faq-msg-bot">
+                    <div class="faq-msg-bubble">Halo! Saya asisten AI Quick Wash. Ada yang bisa saya bantu tentang layanan cuci sepatu?</div>
+                  </div>
+                </div>
+                <div class="faq-quick" id="faq-quick">
+                  <button class="faq-chip" data-q="Harga layanan apa saja?">Harga layanan</button>
+                  <button class="faq-chip" data-q="Cara pesan layanan?">Cara pesan</button>
+                  <button class="faq-chip" data-q="Metode pembayaran apa?">Pembayaran</button>
+                  <button class="faq-chip" data-q="Jadwal jemput antaran?">Jemput antaran</button>
+                  <button class="faq-chip" data-q="Garansi kerusakan?">Garansi</button>
+                  <button class="faq-chip" data-q="Cara lakukan klaim?">Klaim garansi</button>
+                </div>
+                <form class="faq-form" id="faq-form" novalidate>
+                  <input type="text" id="faq-input" placeholder="Ketik pertanyaan Anda di sini..." autocomplete="off" required>
+                  <button type="submit" class="faq-send" id="faq-send">Kirim</button>
+                </form>
+              </div>
             </section>
           </div>
         </div>

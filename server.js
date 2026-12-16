@@ -850,6 +850,54 @@ app.get('/api/settings', requireUser, asyncRoute(async (req, res) => {
   });
 }));
 
+app.post('/api/faq/chat', requireUser, asyncRoute(async (req, res) => {
+  const message = typeof req.body.message === 'string'
+    ? req.body.message.trim()
+    : '';
+
+  if (!message) {
+    return apiError(res, 400, 'Pesan tidak boleh kosong.');
+  }
+
+  const lower = message.toLowerCase();
+  const reply = generateFaqReply(lower);
+
+  res.json({
+    reply,
+    createdAt: new Date().toISOString()
+  });
+}));
+
+function generateFaqReply(text) {
+  const patterns = [
+    { test: /halo|hai|hi|hello|selamat|pagi|siang|sore|malam/, reply: 'Halo! Saya asisten AI Quick Wash. Ada yang bisa saya bantu tentang layanan cuci sepatu?' },
+    { test: /harga|tarif|biaya|berapa|mahal|murah/, reply: 'Harga layanan kami: Fast Clean Rp 25.000, Deep Clean Rp 40.000, dan Repaint &amp; Repair Rp 85.000 per pasang. Harga dapat dilihat lengkap di menu Layanan.' },
+    { test: /layanan|jenis|fast clean|deep clean|repaint/, reply: 'Kami menawarkan tiga layanan: Fast Clean (cuci permukaan, 1 hari), Deep Clean (cuci menyeluruh dalam dan luar), dan Repaint &amp; Repair (pengecatan ulang dan perbaikan ringan). Pilih sesuai kebutuhan sepatu Anda.' },
+    { test: /cara pesan|order|pemesanan|membuat pesanan|langkah/, reply: 'Cara memesan: pilih layanan, pilih bahan sepatu, atur jumlah pasang, isi alamat dan jadwal jemput, lalu selesaikan pembayaran. Setelah itu pantau status pesanan melalui menu Lacak Pesanan.' },
+    { test: /pembayaran|bayar|qris|ewallet|gopay|shopeepay|dana|transfer|virtual account|va/, reply: 'Metode pembayaran: QRIS, E-wallet (GoPay, ShopeePay, DANA sesuai ketersediaan), dan Transfer bank melalui Virtual Account. Pembaharan diproses melalui Midtrans Snap.' },
+    { test: /jemput|antaran|pickup|delivery|kurir|jadwal/, reply: 'Jemput-antar diatur oleh kurir Quick Wash. Anda pilih tanggal dan jam jemput saat memesan, lalu kurir akan mengonfirmasi jadwal. Sepatu akan diantar kembali setelah selesai dicuci.' },
+    { test: /garansi|kerusakan|rusak|claim|klaim/, reply: 'Quick Wash menyediakan garansi kerusakan. Jika sepatu rusak selama proses cuci, ajukan klaim garansi melalui halaman detail hasil pesanan. Tim kami akan meninjau dan memberikan kompensasi sesuai ketentuan.' },
+    { test: /status pesanan|lacak|tracking|where is|dimana pesan/, reply: 'Lacak status pesanan dengan memasukkan kode pesanan di menu Lacak Pesanan. Anda akan melihat tahap saat ini: Dijemput, Dicuci, Kontrol kualitas, atau Diantar.' },
+    { test: /diskon|member|member reward|10%|poin/, reply: 'Pelanggan member mendapatkan diskon 10% melalui program Member Reward. Kumpulkan poin dari setiap pesanan selesai untuk mendapatkan diskon pada pesanan berikutnya.' },
+    { test: /kontak|whatsapp|telepon|hubungi|admin|customer service/, reply: 'Hubungi admin Quick Wash melalui WhatsApp admin di halaman beranda, atau kontak kami melalui informasi toko di panel admin. Kami siap membantu Anda.' },
+    { test: /bahan|canvas|kulit|suede|mesh|knit|lainnya/, reply: 'Kami mencuci berbagai bahan sepatu: Canvas, Kulit, Suede, Mesh/Knit, dan Lainnya. Setiap bahan memiliki panduan perawatan khusus yang bisa dilihat saat memilih bahan pada halaman pemesanan.' },
+    { test: /waktu|lama|berapa hari|selesai|estimasi/, reply: 'Waktu pengerjaan bergantung layanan: Fast Clean selesai dalam 1 hari, Deep Clean biasanya 2-3 hari, dan Repaint &amp; Repair sesuai kerusakan. Jadwal lebih detail akan dikonfirmasi admin.' },
+    { test: /batal|cancel|membatalkan/, reply: 'Pesanan dapat dibatalkan sebelum status berubah dari "Dijemput". Hubungi admin melalui panel admin atau WhatsApp untuk membatalkan pesanan Anda.' },
+    { test: /foto|foto sepatu|before|after|sebelum|sesudah/, reply: 'Foto sebelum dan setelah cuci tersedia di detail pesanan setelah pesanan selesai. Anda dapat melihatnya melalui menu hasil pesanan.' },
+    { test: /alamat|lokasi|workshop|tempat|di mana/, reply: 'Alamat workshop Quick Wash dapat diatur oleh admin di pengaturan toko. Untuk saat ini, layanan jemput-antar datang langsung ke alamat Anda, jadi tidak perlu datang ke workshop.' },
+    { test: /terima kasih|makasih|thanks|ok|siap/, reply: 'Sama-sama! Ada lagi yang ingin Anda tanyakan tentang Quick Wash?' },
+    { test: /bye|keluar|selamat tinggal|sampai jumpa/, reply: 'Sampai jumpa! Terima kasih telah menggunakan layanan Quick Wash. Semoga sepatu Anda selalu bersih dan nyaman.' }
+  ];
+
+  for (const p of patterns) {
+    if (p.test.test(text)) {
+      return p.reply;
+    }
+  }
+
+  return 'Maaf, saya belum memahami pertanyaan Anda. Coba tanyakan tentang harga layanan, cara memesan, metode pembayaran, jadwal jemput-antar, garansi, atau status pesanan. Atau hubungi admin Quick Wash untuk bantuan lebih lanjut.';
+}
+
 app.get('/api/admin/dashboard', requireAdmin, asyncRoute(async (req, res) => {
   const [orderRows] = await db.execute(
     `SELECT COUNT(*) AS order_count,

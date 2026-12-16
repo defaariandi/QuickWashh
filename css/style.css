@@ -893,6 +893,144 @@ a {
   font-size: .77rem;
 }
 
+.faq-hint {
+  margin: .3rem 0 .6rem;
+  color: #63748d;
+  font-size: .75rem;
+}
+
+.faq-chat {
+  border: 1px solid #d5e5ec;
+  border-radius: .75rem;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  height: 320px;
+  overflow: hidden;
+}
+
+.faq-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: .8rem;
+  display: flex;
+  flex-direction: column;
+  gap: .55rem;
+}
+
+.faq-msg {
+  display: flex;
+  align-items: flex-end;
+  gap: .5rem;
+  max-width: 85%;
+}
+
+.faq-msg-user {
+  flex-direction: row-reverse;
+  margin-left: auto;
+}
+
+.faq-msg-bot {
+  margin-right: auto;
+}
+
+.faq-msg-bubble {
+  padding: .55rem .75rem;
+  border-radius: .75rem;
+  font-size: .78rem;
+  line-height: 1.35;
+  word-wrap: break-word;
+}
+
+.faq-msg-user .faq-msg-bubble {
+  background: #1fb6d9;
+  color: #fff;
+  border-bottom-right-radius: .2rem;
+}
+
+.faq-msg-bot .faq-msg-bubble {
+  background: #f2f9fc;
+  color: #294668;
+  border: 1px solid #d5e5ec;
+  border-bottom-left-radius: .2rem;
+}
+
+.faq-typing {
+  font-style: italic;
+  color: #63748d;
+  background: #f2f9fc;
+  border: 1px solid #d5e5ec;
+  padding: .55rem .75rem;
+  border-radius: .75rem;
+  border-bottom-left-radius: .2rem;
+}
+
+.faq-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  padding: .6rem .8rem .4rem;
+  border-bottom: 1px solid #e9eef6;
+}
+
+.faq-chip {
+  padding: .35rem .7rem;
+  border: 1px solid #d5e5ec;
+  border-radius: 999px;
+  background: #fff;
+  color: #294668;
+  font-size: .72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all .15s;
+}
+
+.faq-chip:hover {
+  background: #e8f2ff;
+  border-color: #1fb6d9;
+  color: #0f2e53;
+}
+
+.faq-form {
+  display: flex;
+  gap: .4rem;
+  padding: .6rem .8rem .8rem;
+}
+
+.faq-form input {
+  flex: 1;
+  padding: .5rem .75rem;
+  border: 1px solid #d5e5ec;
+  border-radius: .5rem;
+  font-size: .78rem;
+  outline: none;
+}
+
+.faq-form input:focus {
+  border-color: #1fb6d9;
+}
+
+.faq-send {
+  padding: .5rem .85rem;
+  border: none;
+  border-radius: .5rem;
+  background: #1fb6d9;
+  color: #fff;
+  font-size: .78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .15s;
+}
+
+.faq-send:hover {
+  background: #17a2c8;
+}
+
+.faq-send:disabled {
+  background: #9cc3d1;
+  cursor: not-allowed;
+}
+
 .customer-mode .footer {
   margin-top: 0;
   padding: 1.2rem clamp(1rem, 3vw, 2.5rem);

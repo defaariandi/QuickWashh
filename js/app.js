@@ -2477,6 +2477,81 @@
     }
   });
 
+  /* FAQ AI Chat */
+  (function initFaqChat() {
+    const chatForm = $('#faq-form');
+    const chatInput = $('#faq-input');
+    const chatSend = $('#faq-send');
+    const chatMessages = $('#faq-messages');
+    const quickChips = $$('#faq-quick .faq-chip');
+
+    if (!chatForm || !chatInput || !chatMessages) return;
+
+    function renderMessage(text, isBot) {
+      const div = document.createElement('div');
+      div.className = `faq-msg ${isBot ? 'faq-msg-bot' : 'faq-msg-user'}`;
+      const bubble = document.createElement('div');
+      bubble.className = 'faq-msg-bubble';
+      bubble.textContent = text;
+      div.appendChild(bubble);
+      chatMessages.appendChild(div);
+      scrollFaqToBottom();
+    }
+
+    function scrollFaqToBottom() {
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    async function sendMessage(text) {
+      renderMessage(text, false);
+      chatInput.value = '';
+
+      const typing = document.createElement('div');
+      typing.className = 'faq-msg faq-msg-bot';
+      const bubble = document.createElement('div');
+      bubble.className = 'faq-msg-bubble faq-typing';
+      bubble.textContent = 'Mengetik...';
+      typing.appendChild(bubble);
+      chatMessages.appendChild(typing);
+      scrollFaqToBottom();
+
+      try {
+        const { reply } = await api('/api/faq/chat', {
+          method: 'POST',
+          body: JSON.stringify({ message: text })
+        });
+        typing.remove();
+        renderMessage(reply, true);
+      } catch (error) {
+        typing.remove();
+        renderMessage('Maaf, layanan chat tidak dapat dihubungi saat ini. Coba lagi nanti atau hubungi admin Quick Wash.', true);
+      }
+    }
+
+    chatForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      const text = chatInput.value.trim();
+      if (!text) return;
+      chatSend.disabled = true;
+      await sendMessage(text);
+      chatSend.disabled = false;
+    });
+
+    chatInput.addEventListener('keypress', event => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        chatForm.dispatchEvent(new Event('submit'));
+      }
+    });
+
+    quickChips.forEach(chip => {
+      chip.addEventListener('click', () => {
+        const q = chip.getAttribute('data-q');
+        if (q) sendMessage(q);
+      });
+    });
+  })();
+
   window.addEventListener('hashchange', route);
 
   updateSummary();
