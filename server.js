@@ -308,6 +308,7 @@ function orderRow(row) {
     claim: row.claim,
     claimStatus: row.claim_status,
     pickupEnRoute: Boolean(Number(row.pickup_en_route)),
+    deliveryEnRoute: Boolean(Number(row.delivery_en_route)),
     cancelledAt: row.cancelled_at,
     createdAt: row.created_at
   };
@@ -1474,9 +1475,9 @@ app.delete('/api/orders/:code/location', requireUser, asyncRoute(async (req, res
   res.json({ ok: true });
 }));
 
-app.post('/api/orders/:code/pickup', requireUser, asyncRoute(async (req, res) => {
+async function startCourierLeg(req, res, leg) {
   if (!['staff', 'admin'].includes(req.session.user.role)) {
-    return apiError(res, 403, 'Akses staf diperlukan untuk memulai penjemputan.');
+    return apiError(res, 403, 'Akses staf diperlukan untuk memulai perjalanan kurir.');
   }
 
   const code = String(req.params.code).toUpperCase();
@@ -1493,20 +1494,20 @@ app.post('/api/orders/:code/pickup', requireUser, asyncRoute(async (req, res) =>
       return apiError(res, 404, 'Pesanan tidak ditemukan.');
     }
 
-    if (orders[0].cancelled_at || Number(orders[0].stage) !== 0) {
+    if (orders[0].cancelled_at || Number(orders[0].stage) !== leg.stage) {
       await connection.rollback();
       return apiError(
         res,
         409,
-        'Penjemputan hanya dapat dimulai untuk pesanan yang belum dijemput.'
+        leg.invalidStageMessage
       );
     }
 
     const [events] = await connection.execute(
       `SELECT id FROM order_tracking_events
-       WHERE order_code = ? AND event_type = 'pickup_en_route'
+       WHERE order_code = ? AND event_type = ?
        LIMIT 1`,
-      [code]
+      [code, leg.type]
     );
     if (events.length) {
       await connection.commit();
@@ -1515,8 +1516,8 @@ app.post('/api/orders/:code/pickup', requireUser, asyncRoute(async (req, res) =>
 
     await insertTrackingEvent(connection, {
       orderCode: code,
-      type: 'pickup_en_route',
-      note: 'Kurir sedang menuju alamat jemput.',
+      type: leg.type,
+      note: leg.note,
       courierName: 'Kurir Quick Wash',
       createdBy: req.session.user.id,
       latitude: null,
@@ -1531,6 +1532,24 @@ app.post('/api/orders/:code/pickup', requireUser, asyncRoute(async (req, res) =>
   } finally {
     connection.release();
   }
+}
+
+app.post('/api/orders/:code/pickup', requireUser, asyncRoute(async (req, res) => {
+  return startCourierLeg(req, res, {
+    stage: 0,
+    type: 'pickup_en_route',
+    note: 'Kurir sedang menuju alamat jemput.',
+    invalidStageMessage: 'Penjemputan hanya dapat dimulai untuk pesanan yang belum dijemput.'
+  });
+}));
+
+app.post('/api/orders/:code/delivery', requireUser, asyncRoute(async (req, res) => {
+  return startCourierLeg(req, res, {
+    stage: 2,
+    type: 'out_for_delivery',
+    note: 'Kurir sedang mengantar sepatu kepada pelanggan.',
+    invalidStageMessage: 'Pengantaran hanya dapat dimulai setelah pemeriksaan kualitas.'
+  });
 }));
 
 app.post('/api/orders/:code/tracking', requireUser, asyncRoute(async (req, res) => {
@@ -1643,7 +1662,12 @@ app.get('/api/orders', requireUser, asyncRoute(async (req, res) => {
                   SELECT 1 FROM order_tracking_events e
                   WHERE e.order_code = o.code
                     AND e.event_type = 'pickup_en_route'
-                ) AS pickup_en_route
+                ) AS pickup_en_route,
+                EXISTS (
+                  SELECT 1 FROM order_tracking_events e
+                  WHERE e.order_code = o.code
+                    AND e.event_type = 'out_for_delivery'
+                ) AS delivery_en_route
          FROM orders o
          ORDER BY o.created_at DESC
          LIMIT 200`
@@ -2034,12 +2058,11 @@ app.patch('/api/orders/:code', requireUser, asyncRoute(async (req, res) => {
         return apiError(res, 409, 'Status pesanan berubah. Muat ulang sebelum mencoba lagi.');
       }
 
-      const stageEvent = [
-        'picked_up',
-        'arrived_at_workshop',
-        'quality_check',
-        'delivered'
-      ][stage];
+      const stageEvent = {
+        1: 'picked_up',
+        2: 'quality_check',
+        3: 'delivered'
+      }[stage];
       await insertTrackingEvent(connection, {
         orderCode: code,
         type: stageEvent,

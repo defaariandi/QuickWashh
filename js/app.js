@@ -70,7 +70,7 @@
     arrived_at_workshop: 'Sepatu tiba di workshop',
     cleaning_started: 'Pembersihan dimulai',
     quality_check: 'Pemeriksaan kualitas',
-    out_for_delivery: 'Kurir mengantar kembali',
+    out_for_delivery: 'Kurir sedang mengantar sepatu',
     delivered: 'Sepatu sudah diantar',
     note: 'Pembaruan kurir'
   };
@@ -1339,7 +1339,11 @@
                 ${esc(order.method)} · Pembayaran ${order.paid ? 'lunas' : 'belum lunas'}
               </p>
               ${order.memberDiscount ? `<p>Diskon member: ${rupiah(order.memberDiscount)}</p>` : ''}
-              <p><strong>Alamat jemput · ${esc(order.date)} ${esc(order.time)}</strong><br>${esc(order.address)}</p>
+              <p><strong>${order.stage === 0
+                ? `Alamat jemput · ${esc(order.date)} ${esc(order.time)}`
+                : order.stage === 2
+                  ? 'Alamat antar pelanggan'
+                  : 'Alamat pelanggan'}</strong><br>${esc(order.address)}</p>
 
               ${order.claim ? `
                 <p><strong>Klaim (${esc(claimStatusLabel(order.claimStatus))}):</strong> ${esc(order.claim)}</p>
@@ -1433,20 +1437,30 @@
             </div>
 
             <div class="admin-order-actions">
-              ${order.stage === 0 && !order.cancelledAt
-                ? `<button class="btn" data-start-pickup type="button"
+              ${(order.stage === 0 || order.stage === 2) && !order.cancelledAt
+                ? `<button class="btn" data-start-courier-leg="${order.stage === 0 ? 'pickup' : 'delivery'}" type="button"
                     ${courierGpsOrder ? 'disabled' : ''}
                     ${courierGpsOrder && courierGpsOrder !== order.code ? 'title="Hentikan GPS pesanan lain terlebih dahulu."' : ''}>
-                    ${courierGpsOrder === order.code ? 'GPS kurir sedang dibagikan' : order.pickupEnRoute ? 'Lanjutkan berbagi GPS' : 'Mulai jemput & beri tahu pelanggan'}
+                    ${courierGpsOrder === order.code
+                      ? 'GPS kurir sedang dibagikan'
+                      : order.stage === 0
+                        ? order.pickupEnRoute ? 'Lanjutkan GPS penjemputan' : 'Mulai jemput & beri tahu pelanggan'
+                        : order.deliveryEnRoute ? 'Lanjutkan GPS pengantaran' : 'Mulai antar & beri tahu pelanggan'}
                   </button>
-                  ${courierGpsOrder === order.code
-                    ? '<button class="btn btn-outline btn-sm" data-stop-gps type="button">Hentikan berbagi GPS</button>'
-                    : ''}`
+                  `
                 : ''}
-              <button class="btn btn-sm" data-admin-order="${esc(order.code)}" type="button"
-                ${order.stage >= 3 || order.cancelledAt ? 'disabled' : ''}>
-                ${order.cancelledAt ? 'Dibatalkan' : order.stage >= 3 ? 'Selesai' : order.stage === 0 ? 'Konfirmasi sudah dijemput' : 'Majukan status'}
-              </button>
+              ${(order.stage === 0 || order.stage === 2) && !order.cancelledAt
+                ? '<small class="gps-consent-hint">Izinkan akses GPS saat diminta dan biarkan halaman kurir tetap terbuka selama perjalanan.</small>'
+                : ''}
+              ${courierGpsOrder === order.code
+                ? '<button class="btn btn-outline btn-sm" data-stop-gps type="button">Hentikan berbagi GPS</button>'
+                : ''}
+              ${order.stage === 2 && !order.cancelledAt
+                ? `<button class="btn btn-sm" data-mark-delivered type="button">Konfirmasi selesai diantar</button>`
+                : `<button class="btn btn-sm" data-admin-order="${esc(order.code)}" type="button"
+                    ${order.stage >= 3 || order.cancelledAt ? 'disabled' : ''}>
+                    ${order.cancelledAt ? 'Dibatalkan' : order.stage >= 3 ? 'Selesai' : order.stage === 0 ? 'Konfirmasi sudah dijemput' : 'Majukan status'}
+                  </button>`}
               ${isAdmin && !order.cancelledAt
                 ? `<button class="btn btn-outline btn-sm" data-cancel-order type="button">Batalkan</button>`
                 : ''}
@@ -1792,6 +1806,25 @@
         return;
       }
 
+      if (button.hasAttribute('data-mark-delivered')) {
+        const card = button.closest('[data-order-code]');
+        const code = card.dataset.orderCode;
+        button.disabled = true;
+        await api(`/api/orders/${encodeURIComponent(code)}/tracking`, {
+          method: 'POST',
+          body: JSON.stringify({
+            type: 'delivered',
+            courierName: 'Kurir Quick Wash',
+            note: 'Pesanan telah diantar kepada pelanggan.'
+          })
+        });
+
+        if (courierGpsOrder === code) await stopCourierGps();
+        toast('Pesanan ditandai selesai diantar.');
+        await renderAdmin();
+        return;
+      }
+
       if (button.dataset.adminOrder) {
         const order = orders.find(item => item.code === button.dataset.adminOrder);
         if (!order) return;
@@ -1915,9 +1948,13 @@
         return;
       }
 
-      if (button.hasAttribute('data-start-pickup')) {
+      if (button.dataset.startCourierLeg) {
         const card = button.closest('[data-order-code]');
         const code = card.dataset.orderCode;
+        const leg = button.dataset.startCourierLeg;
+        const customerUpdate = leg === 'delivery'
+          ? 'kurir sedang mengantar sepatu'
+          : 'kurir menuju lokasi jemput';
         if (courierGpsOrder && courierGpsOrder !== code) {
           throw new Error('Hentikan GPS pesanan lain terlebih dahulu.');
         }
@@ -1931,10 +1968,10 @@
           gpsError = error;
         }
 
-        let pickupResult;
+        let legResult;
         try {
-          pickupResult = await api(
-            `/api/orders/${encodeURIComponent(code)}/pickup`,
+          legResult = await api(
+            `/api/orders/${encodeURIComponent(code)}/${leg}`,
             {
               method: 'POST',
               body: JSON.stringify({})
@@ -1946,10 +1983,10 @@
         }
 
         toast(gpsError
-          ? `Pelanggan diberi tahu kurir menuju lokasi jemput, tetapi GPS belum aktif: ${gpsError.message}`
-          : pickupResult.alreadyStarted
-            ? 'Pelanggan sudah menerima status kurir menuju lokasi jemput. GPS live dilanjutkan.'
-            : 'Pelanggan diberi tahu kurir menuju lokasi jemput. Izinkan akses lokasi untuk berbagi GPS.');
+          ? `Pelanggan diberi tahu ${customerUpdate}, tetapi GPS belum aktif: ${gpsError.message}`
+          : legResult.alreadyStarted
+            ? `Pelanggan sudah menerima status ${customerUpdate}. GPS live dilanjutkan.`
+            : `Pelanggan diberi tahu ${customerUpdate}. Izinkan akses lokasi untuk berbagi GPS.`);
         await renderAdmin();
         return;
       }
