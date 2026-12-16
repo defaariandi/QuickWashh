@@ -1762,10 +1762,15 @@
               <div class="pl-value">${rupiah(summary.totalExpenses)}</div>
               <div class="pl-label">Total Pengeluaran</div>
             </div>
-            <div class="pl-card pl-card-profit ${summary.netProfit >= 0 ? 'pl-card-profit-pos' : 'pl-card-profit-neg'}">
+            <div class="pl-card pl-card-profit ${summary.profitStatus === 'laba' ? 'pl-card-profit-pos' : summary.profitStatus === 'rugi' ? 'pl-card-profit-neg' : 'pl-card-profit-neg'}">
               <div class="pl-value">${rupiah(summary.netProfit)}</div>
-              <div class="pl-label">Laba / (Rugi) Bersih</div>
+              <div class="pl-label">${summary.profitStatus === 'laba' ? 'Laba Bersih' : summary.profitStatus === 'rugi' ? 'Rugi Bersih' : 'Impang'}</div>
             </div>
+          </div>
+          <div class="profit-status">
+            <span class="status-badge status-${summary.profitStatus}">${summary.profitStatus === 'laba' ? '📈 LABA' : summary.profitStatus === 'rugi' ? '📉 RUGI' : '➖ IMPANG'}</span>
+            ${summary.breakEvenMonths ? `<span class="estimate">Estimasi balik modal dalam <strong>${summary.breakEvenMonths} bulan</strong> (berdasarkan rata-rata ${rupiah(Math.round(summary.avgMonthlyNet))}/bulan).</span>` : ''}
+            ${!summary.breakEvenMonths && summary.profitStatus === 'rugi' ? '<span class="estimate">Estimasi tidak tersedia (rata-rata bulanan masih deficit).</span>' : ''}
           </div>
           <table class="admin-table mt-sm">
             <thead>
@@ -1776,6 +1781,7 @@
               <tr><td>Pesanan selesai</td><td>${summary.completedCount}</td></tr>
               <tr><td>Total pendapatan</td><td>${rupiah(summary.totalRevenue)}</td></tr>
               <tr><td>Total pengeluaran</td><td>${rupiah(summary.totalExpenses)}</td></tr>
+              <tr><td>Rata-rata bersih per ${periodLabel.toLowerCase()}</td><td>${rupiah(Math.round(summary.avgMonthlyNet))}</td></tr>
               <tr><td><strong>Laba / (rugi) bersih</strong></td><td><strong>${rupiah(summary.netProfit)}</strong></td></tr>
             </tbody>
           </table>

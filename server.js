@@ -1043,6 +1043,24 @@ app.get('/api/admin/reports', requireAdmin, asyncRoute(async (req, res) => {
 
   const totalRevenue = Number(revenueRow[0].total_revenue);
   const totalExpenses = Number(expenseRow[0].total_expenses);
+  const netProfit = totalRevenue - totalExpenses;
+
+  const periodCount = Math.max(rows.length, 1);
+  const avgMonthlyRevenue = totalRevenue / periodCount;
+  const avgMonthlyExpenses = totalExpenses / periodCount;
+  const avgMonthlyNet = avgMonthlyRevenue - avgMonthlyExpenses;
+
+  let profitStatus = 'imbang';
+  let breakEvenMonths = null;
+
+  if (netProfit > 0) {
+    profitStatus = 'laba';
+  } else if (netProfit < 0) {
+    profitStatus = 'rugi';
+    if (avgMonthlyNet > 0) {
+      breakEvenMonths = Math.ceil(Math.abs(netProfit) / avgMonthlyNet);
+    }
+  }
 
   res.json({
     period,
@@ -1055,7 +1073,10 @@ app.get('/api/admin/reports', requireAdmin, asyncRoute(async (req, res) => {
     summary: {
       totalRevenue,
       totalExpenses,
-      netProfit: totalRevenue - totalExpenses,
+      netProfit,
+      profitStatus,
+      avgMonthlyNet,
+      breakEvenMonths,
       orderCount: rows.reduce((sum, r) => sum + r.orderCount, 0),
       completedCount: rows.reduce((sum, r) => sum + r.completedCount, 0)
     }

@@ -2633,6 +2633,51 @@ textarea {
   line-height: 1.2;
 }
 
+.profit-status {
+  display: flex;
+  gap: .7rem;
+  align-items: center;
+  margin-top: .7rem;
+  padding: .6rem .8rem;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  background: var(--panel);
+  font-size: .85rem;
+}
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .25rem .55rem;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: .8rem;
+}
+
+.status-laba {
+  background: var(--success-light);
+  color: var(--success);
+  border: 1px solid var(--success);
+}
+
+.status-rugi {
+  background: var(--danger-light);
+  color: var(--danger);
+  border: 1px solid var(--danger);
+}
+
+.status-imbang {
+  background: #eef2f5;
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+
+.estimate {
+  font-size: .8rem;
+  color: var(--muted);
+}
+
 .admin-photo {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
