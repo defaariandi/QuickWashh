@@ -22,7 +22,7 @@ test('normalizes email and enforces a usable password length', () => {
 });
 
 test('validates order inputs and calculates price on the server', () => {
-  assert.deepEqual(parseOrder(validOrder, '2029-12-31').value.total, 90000);
+  assert.deepEqual(parseOrder(validOrder, '2029-12-31').value.total, 80000);
   assert.deepEqual(parseOrder(validOrder, '2029-12-31', { deep: 50000 }).value.total, 100000);
   assert.ok(parseOrder(validOrder, '2029-12-31', {}).error);
   assert.ok(parseOrder({ ...validOrder, qty: 11 }, '2029-12-31').error);

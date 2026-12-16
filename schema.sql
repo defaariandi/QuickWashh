@@ -82,7 +82,7 @@ CREATE TABLE IF NOT EXISTS services (
 
 INSERT IGNORE INTO services (id, name, description, price) VALUES
   ('fast', 'Fast Clean', 'Cuci permukaan dan sol, selesai 1 hari.', 25000),
-  ('deep', 'Deep Clean', 'Cuci menyeluruh bagian dalam dan luar.', 45000),
+  ('deep', 'Deep Clean', 'Cuci menyeluruh bagian dalam dan luar.', 40000),
   ('repaint', 'Repaint & Repair', 'Pengecatan ulang dan perbaikan ringan.', 85000);
 
 CREATE TABLE IF NOT EXISTS app_settings (
