@@ -50,7 +50,7 @@ GitHub menyimpan kode, tetapi GitHub Pages tidak menjalankan API Node.js atau me
 3. Import repository GitHub ini ke Vercel dengan root directory repository. Atur **Framework Preset** ke **Other**; tidak perlu build command atau output directory khusus. `vercel.json` mengatur routing API.
 4. Tambahkan environment variables di Vercel: `NODE_ENV=production`, `DB_HOST`, `DB_USER`, `DB_PASS`, `DB_NAME`, `DB_PORT`, `DB_SSL=true`, `DB_POOL_LIMIT=2`, `SESSION_SECRET`, `INITIAL_ADMIN_TOKEN`, `MIDTRANS_SERVER_KEY`, `MIDTRANS_CLIENT_KEY`, dan `MIDTRANS_IS_PRODUCTION`. Jangan masukkan nilai rahasia ke Git.
 5. Deploy branch `main`, buka URL HTTPS Vercel, lalu buat admin pertama memakai `INITIAL_ADMIN_TOKEN` dan hapus token itu dari environment setelah setup.
-6. Untuk GPS live, staf/admin membuka tab **Pesanan**, memilih **Mulai berbagi GPS live**, lalu mengizinkan lokasi di browser. Pelanggan melihat lokasi terbaru di **Pesanan saya**. Aplikasi harus dibuka lewat HTTPS; `localhost` juga diizinkan untuk uji lokal.
+6. Untuk GPS live, staf/admin membuka tab **Pesanan**, memilih **Mulai berbagi GPS live**, lalu mengizinkan lokasi di browser. Pelanggan melihat peta lokasi kurir yang diperbarui otomatis di **Pesanan saya**. Peta memakai OpenStreetMap dan menampilkan koordinat yang dibulatkan; penyedia peta menerima koordinat tersebut dan IP pengunjung. Aplikasi harus dibuka lewat HTTPS; `localhost` juga diizinkan untuk uji lokal.
 
 Jangan bagikan kredensial database, password, atau token di GitHub maupun chat. Push ke GitHub tidak membuat proyek Vercel atau database secara otomatis; keduanya perlu dihubungkan dan dikonfigurasi terlebih dahulu.
 

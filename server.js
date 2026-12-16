@@ -158,7 +158,7 @@ app.use(helmet({
       styleSrc: ["'self'"],
       imgSrc: ["'self'", 'data:', midtransAppOrigin],
       connectSrc: ["'self'", midtransAppOrigin, midtransApiOrigin],
-      frameSrc: ["'self'", midtransAppOrigin],
+      frameSrc: ["'self'", midtransAppOrigin, 'https://www.openstreetmap.org'],
       objectSrc: ["'none'"],
       baseUri: ["'self'"],
       frameAncestors: ["'none'"]

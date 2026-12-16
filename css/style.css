@@ -1408,6 +1408,22 @@ textarea:focus {
   margin: .15rem 0;
 }
 
+.live-location-map {
+  display: block;
+  width: 100%;
+  min-height: 240px;
+  height: min(360px, 55vw);
+  margin-top: .6rem;
+  border: 0;
+  border-radius: 8px;
+  background: #e8eef2;
+}
+
+.live-location .live-location-credit {
+  margin-top: .35rem;
+  font-size: .68rem;
+}
+
 .live-location a {
   color: #0f6d86;
   font-weight: 700;

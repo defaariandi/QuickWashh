@@ -32,6 +32,36 @@
     return `https://wa.me/${digits}?text=${message}`;
   }
 
+  function courierMapLocation(location) {
+    const latitude = Number(location.latitude);
+    const longitude = Number(location.longitude);
+    if (
+      !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+      !Number.isFinite(longitude) || longitude < -180 || longitude > 180
+    ) {
+      throw new Error('Koordinat lokasi kurir tidak valid.');
+    }
+
+    const mapLatitude = Number(latitude.toFixed(4));
+    const mapLongitude = Number(longitude.toFixed(4));
+    const offset = 0.01;
+    const params = new URLSearchParams({
+      bbox: [
+        mapLongitude - offset,
+        mapLatitude - offset,
+        mapLongitude + offset,
+        mapLatitude + offset
+      ].join(','),
+      layer: 'mapnik',
+      marker: `${mapLatitude},${mapLongitude}`
+    });
+
+    return {
+      key: `${mapLatitude},${mapLongitude}`,
+      url: `https://www.openstreetmap.org/export/embed.html?${params}`
+    };
+  }
+
   const TRACKING_EVENT_LABELS = {
     order_created: 'Pesanan dibuat',
     courier_assigned: 'Kurir ditugaskan',
@@ -53,21 +83,58 @@
         `/api/orders/${encodeURIComponent(code)}/tracking`
       );
       const delivered = events.some(event => event.type === 'delivered');
-      const locationMarkup = liveLocation
-        ? `<div class="live-location">
-            <strong>Lokasi kurir live</strong>
-            <p>Diperbarui ${esc(dateTime(liveLocation.updatedAt))}</p>
-            <a target="_blank" rel="noopener noreferrer"
-              href="https://www.google.com/maps?q=${liveLocation.latitude},${liveLocation.longitude}">
-              Lihat posisi terbaru di peta
-            </a>
-          </div>`
-        : `<div class="live-location live-location-idle">
-            <strong>${delivered ? 'Pesanan sudah diantar' : 'GPS live belum dibagikan'}</strong>
-            <p>${delivered
-              ? 'Pelacakan lokasi berakhir setelah pesanan selesai diantar.'
-              : 'Minta staf/admin memulai berbagi GPS pada pesanan aktif. Lokasi akan diperbarui otomatis saat kurir berbagi.'}</p>
-          </div>`;
+      let locationPanel = $('[data-live-location-panel]', container);
+      let timelinePanel = $('[data-tracking-event-list]', container);
+      if (!locationPanel || !timelinePanel) {
+        container.innerHTML = `
+          <div data-live-location-panel></div>
+          <div data-tracking-event-list></div>`;
+        locationPanel = $('[data-live-location-panel]', container);
+        timelinePanel = $('[data-tracking-event-list]', container);
+      }
+
+      if (liveLocation) {
+        const map = courierMapLocation(liveLocation);
+        let mapFrame = $('.live-location-map', locationPanel);
+        if (!mapFrame) {
+          locationPanel.innerHTML = `
+            <div class="live-location">
+              <strong>Lokasi kurir live</strong>
+              <p data-live-location-updated>Diperbarui ${esc(dateTime(liveLocation.updatedAt))}</p>
+              <iframe
+                class="live-location-map"
+                title="Peta lokasi kurir"
+                src="${esc(map.url)}"
+                data-coordinate-key="${esc(map.key)}"
+                loading="lazy"
+                referrerpolicy="no-referrer">
+              </iframe>
+              <p class="live-location-credit">Peta © OpenStreetMap contributors</p>
+            </div>`;
+          mapFrame = $('.live-location-map', locationPanel);
+        } else {
+          if (mapFrame.dataset.coordinateKey !== map.key) {
+            mapFrame.src = map.url;
+            mapFrame.dataset.coordinateKey = map.key;
+          }
+          $('[data-live-location-updated]', locationPanel).textContent =
+            `Diperbarui ${dateTime(liveLocation.updatedAt)}`;
+        }
+        locationPanel.dataset.status = 'live';
+      } else {
+        const status = delivered ? 'delivered' : 'inactive';
+        if (locationPanel.dataset.status !== status) {
+          locationPanel.innerHTML = `
+            <div class="live-location live-location-idle">
+              <strong>${delivered ? 'Pesanan sudah diantar' : 'GPS live belum dibagikan'}</strong>
+              <p>${delivered
+                ? 'Pelacakan lokasi berakhir setelah pesanan selesai diantar.'
+                : 'Minta staf/admin memulai berbagi GPS pada pesanan aktif. Lokasi akan diperbarui otomatis saat kurir berbagi.'}</p>
+            </div>`;
+          locationPanel.dataset.status = status;
+        }
+      }
+
       const eventsMarkup = events.length
         ? `<ol class="tracking-timeline">${events.map(event => `
             <li>
@@ -81,7 +148,7 @@
                 : ''}
             </li>`).join('')}</ol>`
         : '<p>Belum ada pembaruan perjalanan kurir.</p>';
-      container.innerHTML = locationMarkup + eventsMarkup;
+      timelinePanel.innerHTML = eventsMarkup;
     } catch (error) {
       container.textContent = error.message;
     }
