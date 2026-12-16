@@ -901,7 +901,11 @@ function generateFaqReply(text) {
     { test: /foto|foto sepatu|before|after|sebelum|sesudah/, reply: 'Foto sebelum dan setelah cuci tersedia di detail pesanan setelah pesanan selesai. Anda dapat melihatnya melalui menu hasil pesanan.' },
     { test: /alamat|lokasi|workshop|tempat|di mana/, reply: 'Alamat workshop Quick Wash dapat diatur oleh admin di pengaturan toko. Untuk saat ini, layanan jemput-antar datang langsung ke alamat Anda, jadi tidak perlu datang ke workshop.' },
     { test: /terima kasih|makasih|thanks|ok|siap/, reply: 'Sama-sama! Ada lagi yang ingin Anda tanyakan tentang Quick Wash?' },
-    { test: /bye|keluar|selamat tinggal|sampai jumpa/, reply: 'Sampai jumpa! Terima kasih telah menggunakan layanan Quick Wash. Semoga sepatu Anda selalu bersih dan nyaman.' }
+    { test: /bye|keluar|selamat tinggal|sampai jumpa/, reply: 'Sampai jumpa! Terima kasih telah menggunakan layanan Quick Wash. Semoga sepatu Anda selalu bersih dan nyaman.' },
+    { test: /tentang|perusahaan|profil|siapa|quick wash/, reply: 'Quick Wash adalah layanan cuci sepatu profesional dan terpercaya. Kami merawat sepatu favorit Anda dengan hati-hati, menyediakan layanan Fast Clean, Deep Clean, dan Repaint &amp; Repair untuk berbagai bahan sepatu. Setiap pesanan dilengkapi jadwal jemput-antar, pembaruan status real-time, dan garansi kerusakan.' },
+    { test: /keunggulan|mengapa pilih|alasan|lebih baik/, reply: 'Alasan memilih Quick Wash: layanan profesional untuk berbagai bahan sepatu, jemput-antar ke alamat Anda, pembaruan status pesanan secara real-time, foto hasil cuci sebelum dan sesudah, dan garansi kerusakan dengan kompensasi sesuai ketentuan.' },
+    { test: /jam operasional|buka|tutup|waktu buka|hari/, reply: 'Quick Wash melayani pemesanan online 24 jam melalui website. Jadwal jemput dan antaran dikonfirmasi oleh admin dan kurir sesuai ketersediaan. Hubungi admin untuk informasi lebih lanjut.' },
+    { test: /testimoni|ulasan|review|pelanggan/, reply: 'Ulasan pelanggan dapat dilihat di halaman Review di website. Setiap ulasan datang dari pelanggan yang telah menggunakan layanan Quick Wash.' }
   ];
 
   for (const p of patterns) {
@@ -910,7 +914,7 @@ function generateFaqReply(text) {
     }
   }
 
-  return 'Maaf, saya belum memahami pertanyaan Anda. Coba tanyakan tentang harga layanan, cara memesan, metode pembayaran, jadwal jemput-antar, garansi, atau status pesanan. Atau hubungi admin Quick Wash untuk bantuan lebih lanjut.';
+  return 'Saya masih belajar sebagai asisten Quick Wash. Pertanyaan Anda di luar cakupan yang saya ketahui, namun tim kami siap membantu. Silakan hubungi admin Quick Wash melalui WhatsApp atau kontak toko di panel admin untuk bantuan lebih lanjut. Atau coba tanyakan tentang harga layanan, cara memesan, pembayaran, jadwal jemput, garansi, atau status pesanan.';
 }
 
 app.get('/api/admin/dashboard', requireAdmin, asyncRoute(async (req, res) => {

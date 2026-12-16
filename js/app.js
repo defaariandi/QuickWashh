@@ -2477,23 +2477,40 @@
     }
   });
 
-  /* FAQ AI Chat */
+  /* FAQ AI Chat (floating bubble WhatsApp style) */
   (function initFaqChat() {
-    const chatForm = $('#faq-form');
-    const chatInput = $('#faq-input');
-    const chatSend = $('#faq-send');
-    const chatMessages = $('#faq-messages');
+    const bubble = $('#ai-bubble');
+    const panel = $('#ai-chat-panel');
+    const closeBtn = $('#ai-chat-close');
+    const chatForm = $('#ai-chat-form');
+    const chatInput = $('#ai-chat-input');
+    const chatSend = $('#ai-chat-send');
+    const chatMessages = $('#ai-chat-messages');
     const quickChips = $$('#faq-quick .faq-chip');
 
-    if (!chatForm || !chatInput || !chatMessages) return;
+    if (!bubble || !panel || !chatForm || !chatInput || !chatMessages) return;
+
+    let isOpen = false;
+
+    function togglePanel() {
+      isOpen = !isOpen;
+      panel.hidden = !isOpen;
+      if (isOpen) chatInput.focus();
+    }
+
+    bubble.addEventListener('click', togglePanel);
+    closeBtn.addEventListener('click', () => {
+      isOpen = false;
+      panel.hidden = true;
+    });
 
     function renderMessage(text, isBot) {
       const div = document.createElement('div');
       div.className = `faq-msg ${isBot ? 'faq-msg-bot' : 'faq-msg-user'}`;
-      const bubble = document.createElement('div');
-      bubble.className = 'faq-msg-bubble';
-      bubble.textContent = text;
-      div.appendChild(bubble);
+      const bubbleEl = document.createElement('div');
+      bubbleEl.className = 'faq-msg-bubble';
+      bubbleEl.textContent = text;
+      div.appendChild(bubbleEl);
       chatMessages.appendChild(div);
       scrollFaqToBottom();
     }
@@ -2508,10 +2525,10 @@
 
       const typing = document.createElement('div');
       typing.className = 'faq-msg faq-msg-bot';
-      const bubble = document.createElement('div');
-      bubble.className = 'faq-msg-bubble faq-typing';
-      bubble.textContent = 'Mengetik...';
-      typing.appendChild(bubble);
+      const bubbleTyping = document.createElement('div');
+      bubbleTyping.className = 'faq-msg-bubble faq-typing';
+      bubbleTyping.textContent = 'Mengetik...';
+      typing.appendChild(bubbleTyping);
       chatMessages.appendChild(typing);
       scrollFaqToBottom();
 
@@ -2547,7 +2564,10 @@
     quickChips.forEach(chip => {
       chip.addEventListener('click', () => {
         const q = chip.getAttribute('data-q');
-        if (q) sendMessage(q);
+        if (q) {
+          togglePanel();
+          sendMessage(q);
+        }
       });
     });
   })();
