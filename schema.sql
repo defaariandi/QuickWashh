@@ -74,16 +74,17 @@ CREATE TABLE IF NOT EXISTS services (
   name VARCHAR(80) NOT NULL,
   description VARCHAR(255) NOT NULL,
   price INT UNSIGNED NOT NULL,
+  image VARCHAR(500) NULL DEFAULT '',
   active BOOLEAN NOT NULL DEFAULT TRUE,
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
     ON UPDATE CURRENT_TIMESTAMP(3),
   CHECK (price > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-INSERT IGNORE INTO services (id, name, description, price) VALUES
-  ('fast', 'Fast Clean', 'Cuci permukaan dan sol, selesai 1 hari.', 25000),
-  ('deep', 'Deep Clean', 'Cuci menyeluruh bagian dalam dan luar.', 40000),
-  ('repaint', 'Repaint & Repair', 'Pengecatan ulang dan perbaikan ringan.', 85000);
+INSERT IGNORE INTO services (id, name, description, price, image) VALUES
+  ('fast', 'Fast Clean', 'Cuci permukaan dan sol, selesai 1 hari.', 25000, ''),
+  ('deep', 'Deep Clean', 'Cuci menyeluruh bagian dalam dan luar.', 40000, 'https://placehold.co/400x300?text=Deep+Clean'),
+  ('repaint', 'Repaint & Repair', 'Pengecatan ulang dan perbaikan ringan.', 85000, 'https://placehold.co/400x300?text=Repaint+Repair');
 
 CREATE TABLE IF NOT EXISTS app_settings (
   setting_key VARCHAR(40) NOT NULL PRIMARY KEY,

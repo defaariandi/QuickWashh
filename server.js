@@ -839,7 +839,7 @@ app.post('/api/auth/accept-invitation', authLimiter, asyncRoute(async (req, res)
 
 app.get('/api/services', requireUser, asyncRoute(async (req, res) => {
   const [rows] = await db.execute(
-    'SELECT id, name, description, price, active FROM services ORDER BY id'
+    'SELECT id, name, description, price, image, active FROM services ORDER BY id'
   );
 
   res.json({
@@ -848,6 +848,7 @@ app.get('/api/services', requireUser, asyncRoute(async (req, res) => {
       name: row.name,
       description: row.description,
       price: Number(row.price),
+      image: row.image || '',
       active: Boolean(row.active)
     }))
   });
@@ -1326,7 +1327,7 @@ app.patch('/api/admin/settings', requireAdmin, asyncRoute(async (req, res) => {
 
 app.get('/api/admin/services', requireAdmin, asyncRoute(async (req, res) => {
   const [rows] = await db.execute(
-    'SELECT id, name, description, price, active FROM services ORDER BY id'
+    'SELECT id, name, description, price, image, active FROM services ORDER BY id'
   );
 
   res.json({
@@ -1335,6 +1336,7 @@ app.get('/api/admin/services', requireAdmin, asyncRoute(async (req, res) => {
       name: row.name,
       description: row.description,
       price: Number(row.price),
+      image: row.image || '',
       active: Boolean(row.active)
     }))
   });
@@ -1350,6 +1352,10 @@ app.post('/api/admin/services', requireAdmin, asyncRoute(async (req, res) => {
     : '';
 
   const price = Number(req.body.price);
+
+  const image = typeof req.body.image === 'string'
+    ? req.body.image.trim()
+    : '';
 
   if (
     !name ||
@@ -1369,8 +1375,8 @@ app.post('/api/admin/services', requireAdmin, asyncRoute(async (req, res) => {
   const id = `custom-${crypto.randomBytes(6).toString('hex')}`;
 
   await db.execute(
-    'INSERT INTO services (id, name, description, price, active) VALUES (?, ?, ?, ?, TRUE)',
-    [id, name, description, price]
+    'INSERT INTO services (id, name, description, price, image, active) VALUES (?, ?, ?, ?, ?, TRUE)',
+    [id, name, description, price, image]
   );
 
   res.status(201).json({ id });
@@ -1389,6 +1395,9 @@ app.patch('/api/admin/services/:id', requireAdmin, asyncRoute(async (req, res) =
 
   const price = Number(req.body.price);
   const active = req.body.active;
+  const image = typeof req.body.image === 'string'
+    ? req.body.image.trim()
+    : '';
 
   if (
     !/^[a-z0-9-]{1,20}$/.test(id) ||
@@ -1444,9 +1453,9 @@ app.patch('/api/admin/services/:id', requireAdmin, asyncRoute(async (req, res) =
 
     await client.execute(
       `UPDATE services
-       SET name = ?, description = ?, price = ?, active = ?
+       SET name = ?, description = ?, price = ?, image = ?, active = ?
        WHERE id = ?`,
-      [name, description, price, active, id]
+      [name, description, price, image, active, id]
     );
 
     await client.commit();
@@ -2795,6 +2804,27 @@ async function initializeDatabase() {
     if (!orderColumnNames.has(migration.name)) {
       await db.execute(migration.sql);
     }
+  }
+
+  // --------------------------------------------------
+  // MIGRASI KOLOM SERVICES
+  // --------------------------------------------------
+
+  const [svcColumns] = await db.execute(
+    `SELECT COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE()
+       AND TABLE_NAME = 'services'`
+  );
+
+  const svcColumnNames = new Set(
+    svcColumns.map(column => column.COLUMN_NAME)
+  );
+
+  if (!svcColumnNames.has('image')) {
+    await db.execute(
+      'ALTER TABLE services ADD COLUMN image VARCHAR(500) NULL DEFAULT \'\''
+    );
   }
 
   const [photoColumns] = await db.execute(

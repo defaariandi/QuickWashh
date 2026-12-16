@@ -501,11 +501,14 @@
     $('#service-cards').innerHTML = activeServices.length ? activeServices.map(service => `
       <article class="customer-service-card">
         <div class="customer-service-art" aria-hidden="true">
-          <svg viewBox="0 0 120 80">
-            <path class="customer-shoe-shape" d="M14 48c15 0 23-8 30-25l11 9c7 6 15 10 26 11l25 2c6 .5 10 4 10 10v5H14c-7 0-11-3-11-7s4-5 11-5z"/>
-            <path class="customer-shoe-detail" d="m43 38 11 3m-6-10 11 5m-6-1 12 5m-11-1 12 5"/>
-            <path class="customer-shoe-sole" d="M6 57h108"/>
-          </svg>
+          ${service.image
+            ? `<img src="${esc(service.image)}" alt="${esc(service.name)}" class="customer-service-img">`
+            : `<svg viewBox="0 0 120 80">
+                <path class="customer-shoe-shape" d="M14 48c15 0 23-8 30-25l11 9c7 6 15 10 26 11l25 2c6 .5 10 4 10 10v5H14c-7 0-11-3-11-7s4-5 11-5z"/>
+                <path class="customer-shoe-detail" d="m43 38 11 3m-6-10 11 5m-6-1 12 5m-11-1 12 5"/>
+                <path class="customer-shoe-sole" d="M6 57h108"/>
+              </svg>`
+          }
         </div>
         <div class="customer-service-content">
           <h3>${esc(service.name)}</h3>
