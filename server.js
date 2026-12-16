@@ -449,12 +449,16 @@ app.use('/api', (req, res, next) => {
   const now = Date.now();
   if (now - lastCourierLocationCleanup >= COURIER_LOCATION_RETENTION_MS) {
     lastCourierLocationCleanup = now;
-    db.execute(
-      `DELETE FROM order_courier_locations
-       WHERE updated_at < UTC_TIMESTAMP(3) - INTERVAL 1 MINUTE`
-    ).catch(error => {
-      console.error('Courier location cleanup:', error.message);
-    });
+    (async () => {
+      try {
+        await db.execute(
+          `DELETE FROM order_courier_locations
+           WHERE updated_at < UTC_TIMESTAMP(3) - INTERVAL 1 MINUTE`
+        );
+      } catch (error) {
+        console.error('Courier location cleanup:', error.message);
+      }
+    })();
   }
   next();
 });
