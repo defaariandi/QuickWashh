@@ -307,6 +307,7 @@ function orderRow(row) {
     reviewPhotoToken: row.review_photo_token,
     claim: row.claim,
     claimStatus: row.claim_status,
+    pickupEnRoute: Boolean(Number(row.pickup_en_route)),
     cancelledAt: row.cancelled_at,
     createdAt: row.created_at
   };
@@ -1473,6 +1474,65 @@ app.delete('/api/orders/:code/location', requireUser, asyncRoute(async (req, res
   res.json({ ok: true });
 }));
 
+app.post('/api/orders/:code/pickup', requireUser, asyncRoute(async (req, res) => {
+  if (!['staff', 'admin'].includes(req.session.user.role)) {
+    return apiError(res, 403, 'Akses staf diperlukan untuk memulai penjemputan.');
+  }
+
+  const code = String(req.params.code).toUpperCase();
+  const connection = await db.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [orders] = await connection.execute(
+      'SELECT stage, cancelled_at FROM orders WHERE code = ? FOR UPDATE',
+      [code]
+    );
+
+    if (!orders.length) {
+      await connection.rollback();
+      return apiError(res, 404, 'Pesanan tidak ditemukan.');
+    }
+
+    if (orders[0].cancelled_at || Number(orders[0].stage) !== 0) {
+      await connection.rollback();
+      return apiError(
+        res,
+        409,
+        'Penjemputan hanya dapat dimulai untuk pesanan yang belum dijemput.'
+      );
+    }
+
+    const [events] = await connection.execute(
+      `SELECT id FROM order_tracking_events
+       WHERE order_code = ? AND event_type = 'pickup_en_route'
+       LIMIT 1`,
+      [code]
+    );
+    if (events.length) {
+      await connection.commit();
+      return res.json({ ok: true, alreadyStarted: true });
+    }
+
+    await insertTrackingEvent(connection, {
+      orderCode: code,
+      type: 'pickup_en_route',
+      note: 'Kurir sedang menuju alamat jemput.',
+      courierName: 'Kurir Quick Wash',
+      createdBy: req.session.user.id,
+      latitude: null,
+      longitude: null
+    });
+
+    await connection.commit();
+    res.status(201).json({ ok: true, alreadyStarted: false });
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}));
+
 app.post('/api/orders/:code/tracking', requireUser, asyncRoute(async (req, res) => {
   if (!['staff', 'admin'].includes(req.session.user.role)) {
     return apiError(res, 403, 'Akses staf diperlukan untuk memperbarui perjalanan kurir.');
@@ -1578,7 +1638,15 @@ app.get('/api/orders', requireUser, asyncRoute(async (req, res) => {
 
   const [rows] = isStaff
     ? await db.execute(
-        'SELECT * FROM orders ORDER BY created_at DESC LIMIT 200'
+        `SELECT o.*,
+                EXISTS (
+                  SELECT 1 FROM order_tracking_events e
+                  WHERE e.order_code = o.code
+                    AND e.event_type = 'pickup_en_route'
+                ) AS pickup_en_route
+         FROM orders o
+         ORDER BY o.created_at DESC
+         LIMIT 200`
       )
     : await db.execute(
         'SELECT * FROM orders WHERE user_id = ? ORDER BY created_at DESC',
