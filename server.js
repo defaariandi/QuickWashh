@@ -122,7 +122,9 @@ const mysqlPool = mysql.createPool({
   queueLimit: 0,
   charset: 'utf8mb4',
   dateStrings: true,
-  timezone: 'Z'
+  timezone: 'Z',
+  connectTimeout: Number(process.env.DB_CONNECT_TIMEOUT || 10000),
+  acquireTimeout: Number(process.env.DB_ACQUIRE_TIMEOUT || 10000)
 });
 
 const db = mysqlPool.promise();
@@ -573,10 +575,19 @@ app.post('/api/auth/register', authLimiter, asyncRoute(async (req, res) => {
 app.post('/api/auth/login', authLimiter, asyncRoute(async (req, res) => {
   const email = normalizeEmail(req.body.email);
 
-  const [rows] = await db.execute(
-    'SELECT id, email, password_hash, role, active FROM users WHERE email = ?',
-    [email]
-  );
+  let rows;
+  try {
+    [rows] = await db.execute(
+      'SELECT id, email, password_hash, role, active FROM users WHERE email = ?',
+      [email]
+    );
+  } catch (dbError) {
+    return apiError(
+      res,
+      503,
+      'Database tidak dapat diakses saat ini. Coba lagi dalam beberapa saat.'
+    );
+  }
 
   const user = rows[0];
 
