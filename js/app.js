@@ -52,6 +52,7 @@
       const { events, location: liveLocation } = await api(
         `/api/orders/${encodeURIComponent(code)}/tracking`
       );
+      const delivered = events.some(event => event.type === 'delivered');
       const locationMarkup = liveLocation
         ? `<div class="live-location">
             <strong>Lokasi kurir live</strong>
@@ -62,8 +63,10 @@
             </a>
           </div>`
         : `<div class="live-location live-location-idle">
-            <strong>GPS live tidak aktif</strong>
-            <p>Lokasi kurir hanya terlihat saat staf mengaktifkan berbagi GPS.</p>
+            <strong>${delivered ? 'Pesanan sudah diantar' : 'GPS live belum dibagikan'}</strong>
+            <p>${delivered
+              ? 'Pelacakan lokasi berakhir setelah pesanan selesai diantar.'
+              : 'Minta staf/admin memulai berbagi GPS pada pesanan aktif. Lokasi akan diperbarui otomatis saat kurir berbagi.'}</p>
           </div>`;
       const eventsMarkup = events.length
         ? `<ol class="tracking-timeline">${events.map(event => `
@@ -896,7 +899,7 @@
 
       <div class="card tracking-card mt-md">
         <h3>Riwayat kurir dan lokasi</h3>
-        <p>Admin/staf memperbarui perjalanan kurir. Koordinat peta, jika tersedia, dibagikan secara manual.</p>
+        <p>Untuk melihat lokasi live, staf/admin perlu memulai berbagi GPS pada pesanan aktif dari perangkat kurir dan mengizinkan akses lokasi. Pembaruan lokasi muncul otomatis.</p>
         <div id="tracking-events"><p>Memuat pembaruan kurir...</p></div>
       </div>`;
 

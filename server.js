@@ -2291,7 +2291,12 @@ app.use(express.static(path.join(__dirname), {
   index: 'index.html',
   dotfiles: 'ignore',
   etag: true,
-  maxAge: process.env.NODE_ENV === 'production' ? '1h' : 0
+  maxAge: process.env.NODE_ENV === 'production' ? '1h' : 0,
+  setHeaders(res, filePath) {
+    if (path.extname(filePath) === '.html') {
+      res.setHeader('Cache-Control', 'no-cache');
+    }
+  }
 }));
 
 // ==================================================
