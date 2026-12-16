@@ -1004,26 +1004,176 @@ app.patch('/api/admin/staff/:id', requireAdmin, asyncRoute(async (req, res) => {
 }));
 
 app.get('/api/admin/reports', requireAdmin, asyncRoute(async (req, res) => {
+  const period = req.query.period === 'day' ? 'day' : req.query.period === 'year' ? 'year' : 'month';
+
+  let groupExpr;
+  let dateFormat;
+  if (period === 'day') {
+    groupExpr = 'DATE(created_at)';
+    dateFormat = '%Y-%m-%d';
+  } else if (period === 'year') {
+    groupExpr = 'YEAR(created_at)';
+    dateFormat = '%Y';
+  } else {
+    groupExpr = 'DATE_FORMAT(created_at, "%Y-%m")';
+    dateFormat = '%Y-%m';
+  }
+
   const [rows] = await db.execute(
-    `SELECT DATE_FORMAT(created_at, '%Y-%m') AS month,
+    `SELECT ${groupExpr} AS label,
       COUNT(*) AS order_count,
-      COALESCE(SUM(total), 0) AS order_value,
+      COALESCE(SUM(total), 0) AS revenue,
       COALESCE(SUM(stage = 3), 0) AS completed_count
      FROM orders
      WHERE cancelled_at IS NULL
-       AND created_at >= DATE_SUB(UTC_TIMESTAMP(3), INTERVAL 12 MONTH)
-     GROUP BY DATE_FORMAT(created_at, '%Y-%m')
-     ORDER BY month DESC`
+     GROUP BY label
+     ORDER BY label DESC
+     LIMIT 12`
+  );
+
+  const [revenueRow] = await db.execute(
+    `SELECT COALESCE(SUM(total), 0) AS total_revenue
+     FROM orders
+     WHERE cancelled_at IS NULL`
+  );
+
+  const [expenseRow] = await db.execute(
+    `SELECT COALESCE(SUM(amount), 0) AS total_expenses FROM expenses`
+  );
+
+  const totalRevenue = Number(revenueRow[0].total_revenue);
+  const totalExpenses = Number(expenseRow[0].total_expenses);
+
+  res.json({
+    period,
+    reports: rows.map(row => ({
+      label: row.label,
+      orderCount: Number(row.order_count),
+      completedCount: Number(row.completed_count),
+      revenue: Number(row.revenue)
+    })),
+    summary: {
+      totalRevenue,
+      totalExpenses,
+      netProfit: totalRevenue - totalExpenses,
+      orderCount: rows.reduce((sum, r) => sum + r.orderCount, 0),
+      completedCount: rows.reduce((sum, r) => sum + r.completedCount, 0)
+    }
+  });
+}));
+
+app.get('/api/admin/expenses', requireAdmin, asyncRoute(async (req, res) => {
+  const [rows] = await db.execute(
+    `SELECT e.id, e.category, e.description, e.amount, e.incurred_at, e.created_at,
+      u.email AS created_by_email
+     FROM expenses e
+     JOIN users u ON u.id = e.created_by
+     ORDER BY e.incurred_at DESC, e.created_at DESC`
   );
 
   res.json({
-    reports: rows.map(row => ({
-      month: row.month,
-      orderCount: Number(row.order_count),
-      orderValue: Number(row.order_value),
-      completedCount: Number(row.completed_count)
+    expenses: rows.map(row => ({
+      id: row.id,
+      category: row.category,
+      description: row.description,
+      amount: Number(row.amount),
+      incurredAt: row.incurred_at,
+      createdAt: row.created_at,
+      createdByEmail: row.created_by_email
     }))
   });
+}));
+
+app.post('/api/admin/expenses', requireAdmin, asyncRoute(async (req, res) => {
+  const category = req.body.category;
+  const description = typeof req.body.description === 'string'
+    ? req.body.description.trim()
+    : '';
+  const amount = Number(req.body.amount);
+  const incurredAt = req.body.incurred_at;
+
+  const validCategories = [
+    'Bahan pembersih', 'Listrik', 'Air', 'Gaji staf', 'Sewa', 'Transportasi', 'Lainnya'
+  ];
+
+  if (
+    !validCategories.includes(category) ||
+    !description ||
+    description.length > 255 ||
+    !Number.isSafeInteger(amount) ||
+    amount < 1 ||
+    amount > 1000000000 ||
+    !incurredAt
+  ) {
+    return apiError(res, 400, 'Data pengeluaran tidak valid.');
+  }
+
+  const id = `exp-${crypto.randomBytes(6).toString('hex')}`;
+
+  await db.execute(
+    `INSERT INTO expenses (id, category, description, amount, incurred_at, created_by)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [id, category, description, amount, incurredAt, req.session.user.id]
+  );
+
+  res.status(201).json({ id });
+}));
+
+app.patch('/api/admin/expenses/:id', requireAdmin, asyncRoute(async (req, res) => {
+  const id = String(req.params.id);
+
+  const category = req.body.category;
+  const description = typeof req.body.description === 'string'
+    ? req.body.description.trim()
+    : '';
+  const amount = Number(req.body.amount);
+  const incurredAt = req.body.incurred_at;
+
+  const validCategories = [
+    'Bahan pembersih', 'Listrik', 'Air', 'Gaji staf', 'Sewa', 'Transportasi', 'Lainnya'
+  ];
+
+  if (
+    !/^exp-[a-f0-9]{12}$/.test(id) ||
+    !validCategories.includes(category) ||
+    !description ||
+    description.length > 255 ||
+    !Number.isSafeInteger(amount) ||
+    amount < 1 ||
+    amount > 1000000000 ||
+    !incurredAt
+  ) {
+    return apiError(res, 400, 'Data pengeluaran tidak valid.');
+  }
+
+  const [result] = await db.execute(
+    `UPDATE expenses
+     SET category = ?, description = ?, amount = ?, incurred_at = ?
+     WHERE id = ?`,
+    [category, description, amount, incurredAt, id]
+  );
+
+  if (result.affectedRows === 0) {
+    return apiError(res, 404, 'Pengeluaran tidak ditemukan.');
+  }
+
+  res.json({ ok: true });
+}));
+
+app.delete('/api/admin/expenses/:id', requireAdmin, asyncRoute(async (req, res) => {
+  const id = String(req.params.id);
+
+  if (!/^exp-[a-f0-9]{12}$/.test(id)) {
+    return apiError(res, 400, 'ID pengeluaran tidak valid.');
+  }
+
+  const [result] = await db.execute('DELETE FROM expenses WHERE id = ?', [id]);
+
+  if (result.affectedRows === 0) {
+    return apiError(res, 404, 'Pengeluaran tidak ditemukan.');
+  }
+
+  res.json({ ok: true });
 }));
 
 app.patch('/api/admin/settings', requireAdmin, asyncRoute(async (req, res) => {

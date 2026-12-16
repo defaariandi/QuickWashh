@@ -10,6 +10,11 @@
   --warn: #fff6de;
   --warn-line: #ffc531;
   --radius: 10px;
+  --danger: #d73a49;
+  --danger-light: #fdecea;
+  --success: #28a745;
+  --success-light: #e9f7ee;
+  --panel: #f2f9fc;
 }
 
 * {
@@ -2572,6 +2577,60 @@ textarea {
 
 .admin-service .wide {
   grid-column: 1 / -1;
+}
+
+.report-period {
+  display: flex;
+  gap: .4rem;
+  margin-top: .5rem;
+}
+
+.pl-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: .7rem;
+  margin-top: .6rem;
+}
+
+.pl-card {
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  padding: .8rem .7rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .25rem;
+  background: var(--panel);
+}
+
+.pl-card-expense {
+  border-color: var(--danger);
+  background: var(--danger-light, #fdecea);
+}
+
+.pl-card-profit {
+  border-color: var(--success);
+  background: var(--success-light, #e9f7ee);
+}
+
+.pl-card-profit-pos .pl-value {
+  color: var(--success);
+}
+
+.pl-card-profit-neg .pl-value {
+  color: var(--danger);
+}
+
+.pl-value {
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.pl-label {
+  font-size: .72rem;
+  color: var(--muted);
+  text-align: center;
+  line-height: 1.2;
 }
 
 .admin-photo {

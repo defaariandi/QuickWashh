@@ -1717,28 +1717,146 @@
     }
 
     if (adminTab === 'reports') {
-      const { reports } = await api('/api/admin/reports');
+      const { period, reports, summary } = await api('/api/admin/reports?period=month');
+
+      const periodLabel = period === 'day' ? 'Hari' : period === 'year' ? 'Tahun' : 'Bulan';
 
       content.innerHTML = `
-        <p class="hint">Ringkasan 12 bulan terakhir.</p>
-        ${reports.length ? `
-          <div class="card admin-table-wrap">
+        <div class="card">
+          <h2>Laporan Penghasilan</h2>
+          <p class="hint">Ringkasan pendapatan per ${periodLabel.toLowerCase()} (12 data terakhir).</p>
+          <div class="report-period">
+            <button class="btn btn-outline btn-sm" data-report-period="day">Hari</button>
+            <button class="btn btn-outline btn-sm" data-report-period="month">Bulan</button>
+            <button class="btn btn-outline btn-sm" data-report-period="year">Tahun</button>
+          </div>
+          ${reports.length ? `
+            <div class="admin-table-wrap">
+              <table class="admin-table">
+                <thead>
+                  <tr><th>${periodLabel}</th><th>Pesanan</th><th>Selesai</th><th>Pendapatan</th></tr>
+                </thead>
+                <tbody>
+                  ${reports.map(r => `
+                    <tr>
+                      <td>${esc(r.label)}</td>
+                      <td>${r.orderCount}</td>
+                      <td>${r.completedCount}</td>
+                      <td>${rupiah(r.revenue)}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>` : '<p>Belum ada data pesanan untuk dilaporkan.</p>'}
+        </div>
+
+        <div class="card mt-sm">
+          <h2>Laporan Laba dan Rugi</h2>
+          <p class="hint">Pendapatan dikurangi pengeluaran operasional.</p>
+          <div class="pl-grid">
+            <div class="pl-card">
+              <div class="pl-value">${rupiah(summary.totalRevenue)}</div>
+              <div class="pl-label">Total Pendapatan</div>
+            </div>
+            <div class="pl-card pl-card-expense">
+              <div class="pl-value">${rupiah(summary.totalExpenses)}</div>
+              <div class="pl-label">Total Pengeluaran</div>
+            </div>
+            <div class="pl-card pl-card-profit ${summary.netProfit >= 0 ? 'pl-card-profit-pos' : 'pl-card-profit-neg'}">
+              <div class="pl-value">${rupiah(summary.netProfit)}</div>
+              <div class="pl-label">Laba / (Rugi) Bersih</div>
+            </div>
+          </div>
+          <table class="admin-table mt-sm">
+            <thead>
+              <tr><th>Metrik</th><th>Nilai</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Total pesanan</td><td>${summary.orderCount}</td></tr>
+              <tr><td>Pesanan selesai</td><td>${summary.completedCount}</td></tr>
+              <tr><td>Total pendapatan</td><td>${rupiah(summary.totalRevenue)}</td></tr>
+              <tr><td>Total pengeluaran</td><td>${rupiah(summary.totalExpenses)}</td></tr>
+              <tr><td><strong>Laba / (rugi) bersih</strong></td><td><strong>${rupiah(summary.netProfit)}</strong></td></tr>
+            </tbody>
+          </table>
+        </div>`;
+      return;
+    }
+
+    if (adminTab === 'expenses') {
+      const { expenses } = await api('/api/admin/expenses');
+
+      content.innerHTML = `
+        <div class="card">
+          <h2>Pengelolaan Pengeluaran</h2>
+          <p class="hint">Catat biaya operasional untuk perhitungan laba rugi.</p>
+          <form class="card" id="new-expense-form" novalidate>
+            <h3>Tambah pengeluaran</h3>
+            <label>Kategori
+              <select name="category" required>
+                <option value="Bahan pembersih">Bahan pembersih</option>
+                <option value="Listrik">Listrik</option>
+                <option value="Air">Air</option>
+                <option value="Gaji staf">Gaji staf</option>
+                <option value="Sewa">Sewa</option>
+                <option value="Transportasi">Transportasi</option>
+                <option value="Lainnya">Lainnya</option>
+              </select>
+            </label>
+            <label>Deskripsi<input type="text" name="description" maxlength="255" required></label>
+            <label>Jumlah (Rp)<input type="number" name="amount" min="1" max="1000000000" step="1" required></label>
+            <label>Tanggal<input type="date" name="incurred_at" required></label>
+            <button class="btn btn-sm" type="submit">Simpan pengeluaran</button>
+          </form>
+        </div>
+
+        ${expenses.length ? `
+          <div class="card admin-table-wrap mt-sm">
             <table class="admin-table">
               <thead>
-                <tr><th>Bulan</th><th>Pesanan</th><th>Selesai</th><th>Nilai pesanan</th></tr>
+                <tr><th>Tanggal</th><th>Kategori</th><th>Deskripsi</th><th>Jumlah</th><th>Dibuat oleh</th><th>Aksi</th></tr>
               </thead>
               <tbody>
-                ${reports.map(report => `
+                ${expenses.map(e => `
                   <tr>
-                    <td>${esc(report.month)}</td>
-                    <td>${report.orderCount}</td>
-                    <td>${report.completedCount}</td>
-                    <td>${rupiah(report.orderValue)}</td>
+                    <td>${esc(e.incurredAt)}</td>
+                    <td>${esc(e.category)}</td>
+                    <td>${esc(e.description)}</td>
+                    <td>${rupiah(e.amount)}</td>
+                    <td>${esc(e.createdByEmail)}</td>
+                    <td>
+                      <button class="btn btn-outline btn-sm" data-edit-expense="${esc(e.id)}" type="button">Ubah</button>
+                      <button class="btn btn-outline btn-sm btn-delete" data-delete-expense="${esc(e.id)}" type="button">Hapus</button>
+                    </td>
                   </tr>
                 `).join('')}
               </tbody>
             </table>
-          </div>` : '<div class="card"><p>Belum ada data pesanan untuk dilaporkan.</p></div>'}`;
+          </div>
+
+          <div class="card mt-sm" id="edit-expense-form-wrap" hidden>
+            <h3>Ubah pengeluaran</h3>
+            <form id="edit-expense-form" novalidate>
+              <input type="hidden" name="id">
+              <label>Kategori
+                <select name="category" required>
+                  <option value="Bahan pembersih">Bahan pembersih</option>
+                  <option value="Listrik">Listrik</option>
+                  <option value="Air">Air</option>
+                  <option value="Gaji staf">Gaji staf</option>
+                  <option value="Sewa">Sewa</option>
+                  <option value="Transportasi">Transportasi</option>
+                  <option value="Lainnya">Lainnya</option>
+                </select>
+              </label>
+              <label>Deskripsi<input type="text" name="description" maxlength="255" required></label>
+              <label>Jumlah (Rp)<input type="number" name="amount" min="1" max="1000000000" step="1" required></label>
+              <label>Tanggal<input type="date" name="incurred_at" required></label>
+              <button class="btn btn-sm" type="submit">Simpan perubahan</button>
+              <button class="btn btn-outline btn-sm" type="button" id="cancel-edit-expense">Batal</button>
+            </form>
+          </div>` : '<div class="card"><p>Belum ada data pengeluaran.</p></div>'}`;
+      return;
     }
   }
 
@@ -2062,6 +2180,42 @@
         toast('Layanan berhasil diperbarui.');
         await renderAdmin();
       }
+
+      if (button.hasAttribute('data-report-period')) {
+        adminTab = 'reports';
+        await renderAdmin();
+        return;
+      }
+
+      if (button.hasAttribute('data-edit-expense')) {
+        const id = button.getAttribute('data-edit-expense');
+        const { expenses } = await api('/api/admin/expenses');
+        const expense = expenses.find(e => e.id === id);
+        if (!expense) return toast('Pengeluaran tidak ditemukan.');
+        const wrap = $('#edit-expense-form-wrap');
+        const form = $('#edit-expense-form');
+        wrap.hidden = false;
+        form.elements.namedItem('id').value = expense.id;
+        form.elements.namedItem('category').value = expense.category;
+        form.elements.namedItem('description').value = expense.description;
+        form.elements.namedItem('amount').value = expense.amount;
+        form.elements.namedItem('incurred_at').value = expense.incurredAt;
+        return;
+      }
+
+      if (button.id === 'cancel-edit-expense') {
+        $('#edit-expense-form-wrap').hidden = true;
+        return;
+      }
+
+      if (button.hasAttribute('data-delete-expense')) {
+        if (!confirm('Hapus pengeluaran ini?')) return;
+        const id = button.getAttribute('data-delete-expense');
+        await api(`/api/admin/expenses/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        toast('Pengeluaran dihapus.');
+        await renderAdmin();
+        return;
+      }
     } catch (error) {
       toast(error.message);
       if (button.isConnected) button.disabled = false;
@@ -2090,6 +2244,39 @@
 
         await loadServices();
         toast('Layanan baru ditambahkan.');
+        await renderAdmin();
+        return;
+      }
+
+      if (form.id === 'new-expense-form') {
+        await api('/api/admin/expenses', {
+          method: 'POST',
+          body: JSON.stringify({
+            category: form.elements.namedItem('category').value,
+            description: form.elements.namedItem('description').value,
+            amount: Number(form.elements.namedItem('amount').value),
+            incurred_at: form.elements.namedItem('incurred_at').value
+          })
+        });
+
+        toast('Pengeluaran berhasil ditambahkan.');
+        await renderAdmin();
+        return;
+      }
+
+      if (form.id === 'edit-expense-form') {
+        await api(`/api/admin/expenses/${encodeURIComponent(form.elements.namedItem('id').value)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            category: form.elements.namedItem('category').value,
+            description: form.elements.namedItem('description').value,
+            amount: Number(form.elements.namedItem('amount').value),
+            incurred_at: form.elements.namedItem('incurred_at').value
+          })
+        });
+
+        $('#edit-expense-form-wrap').hidden = true;
+        toast('Pengeluaran berhasil diperbarui.');
         await renderAdmin();
         return;
       }

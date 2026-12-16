@@ -149,6 +149,21 @@ CREATE TABLE IF NOT EXISTS order_courier_locations (
   INDEX courier_location_updated_idx (updated_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS expenses (
+  id VARCHAR(36) NOT NULL PRIMARY KEY,
+  category ENUM('Bahan pembersih', 'Listrik', 'Air', 'Gaji staf', 'Sewa', 'Transportasi', 'Lainnya') NOT NULL,
+  description VARCHAR(255) NOT NULL,
+  amount INT UNSIGNED NOT NULL,
+  incurred_at DATE NOT NULL,
+  created_by VARCHAR(36) NOT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  CONSTRAINT expenses_created_by_fk
+    FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT,
+  INDEX expenses_incurred_idx (incurred_at),
+  INDEX expenses_created_idx (created_by, created_at DESC),
+  CHECK (amount > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS user_sessions (
   session_id VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   expires INT UNSIGNED NOT NULL,
