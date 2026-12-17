@@ -972,9 +972,9 @@
       </div>
 
       <div class="card tracking-card mt-md">
-        <h3>Riwayat kurir dan lokasi</h3>
-        <p>Untuk melihat lokasi live, staf/admin perlu memulai berbagi GPS pada pesanan aktif dari perangkat kurir dan mengizinkan akses lokasi. Pembaruan lokasi muncul otomatis.</p>
-        <div id="tracking-events"><p>Memuat pembaruan kurir...</p></div>
+        <h3>Riwayat</h3>
+        <p>Riwayat lengkap perjalanan sepatumu: penjemputan oleh kurir, pembersihan di workshop, pemeriksaan kualitas, hingga pengantaran kembali ke alamatmu. Untuk melihat lokasi live kurir, staf/admin perlu memulai berbagi GPS pada pesanan aktif. Pembaruan lokasi muncul otomatis.</p>
+        <div id="tracking-events"><p>Memuat riwayat pesanan...</p></div>
       </div>`;
 
     activateOrderPhotos(box);
